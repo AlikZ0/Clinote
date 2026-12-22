@@ -12,7 +12,7 @@
  *
  * There is no column for content and no code path that would produce one.
  */
-import type { AuditAction } from '@clinote/types'
+import type { AuditAction, OrganizationAuditAction } from '@clinote/types'
 import type { FastifyRequest } from 'fastify'
 import type { NewAuditEvent, NewSyncEnvelope, Stores } from '../storage'
 
@@ -52,6 +52,40 @@ export async function recordAudit(
   } catch {
     // An audit write must never break the action it describes. Losing one
     // entry is bad; failing a sign-in because the log is full is worse.
+  }
+}
+
+/**
+ * The organization's own log, kept apart from the workspace one: it is read by
+ * the billing team, who may have no access to any record (architecture I3).
+ *
+ * `details` takes roles and field names. An address or a name somebody typed
+ * does not belong in it.
+ */
+export async function recordOrganizationAudit(
+  stores: Stores,
+  request: FastifyRequest,
+  action: OrganizationAuditAction,
+  context: {
+    organizationId: string
+    userId: string
+    resourceType?: string
+    resourceId?: string
+    details?: Record<string, unknown>
+  },
+): Promise<void> {
+  try {
+    await stores.organizations.appendAudit({
+      organizationId: context.organizationId,
+      userId: context.userId,
+      action,
+      resourceType: context.resourceType ?? null,
+      resourceId: context.resourceId ?? null,
+      details: context.details ?? null,
+      ...requestMetadata(request),
+    })
+  } catch {
+    // Same rule as above: the action stands even if its entry is lost.
   }
 }
 

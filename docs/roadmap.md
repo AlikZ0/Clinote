@@ -31,33 +31,62 @@ then a manual pass over the main user flows (§89).
 | 16  | Testing                   | Unit/integration/E2E per §79, mobile matrix per §80.                                                                      |
 | 17  | Deployment                | Environments, migrations, observability, restore drill.                                                                   |
 | 18  | Organizations             | Billing and identity boundary above workspaces: schema, roles, members, invitations, org entitlements.                    |
-| 19  | Accounts to organizations | Every account gets a personal organization; subscriptions and workspaces move onto it. Admin UI and org metrics remain.   |
+| 19  | Accounts to organizations | Every account gets a personal organization; subscriptions and workspaces move onto it; a screen to manage it.             |
 
-### Still open in Phases 18 and 19
+### Still open in Phases 16 to 19
 
-Phases 18 and 19 were started before 16 and 17, against rule §89. Their server
-side is in place — organizations, roles, invitations, org entitlements and the
-account-to-organization migration all work and are covered by tests. What is
-not built:
-
-- **The admin UI.** There is no organization screen at all; `apps/web` does not
-  mention organizations. Everything in `PHASE_19_P1_CHECKLIST.md` — dashboard,
-  members, workspaces, settings, billing — is unstarted.
-- **Per-organization storage and device usage.** `resolveOrganizationEntitlement`
-  reports its member count, which is what the invitation limit needs and is
-  real. Storage and devices are still measured per account and report zero for
-  an organization; summing them across an organization's workspaces has not
-  been built. The account path still reports a hardcoded member count of 1.
-- **The org audit log.** `organization_audit_events` is a table nothing writes
-  to. Workspace actions are audited; organization actions are not.
-- **Choosing which organization owns a new workspace.** A workspace created by
-  someone who belongs to exactly one organization is linked to it. Someone in
-  several gets an unlinked workspace, because the request has no field to say
-  which one should pay, and guessing would put a practice on the wrong bill.
-- **A workspace's organization is not enforced.** `organization_id` is nullable
-  and stays that way until the point above is settled.
+- **A real payment provider** (Phase 13's port is waiting for one). Until then a
+  production deployment runs with `BILLING_PROVIDER=none` and sells nothing.
+- **A first deployment.** The images, the compose file, the restore drill and the
+  CI jobs exist; no staging or production environment does. Metrics and alerts
+  (docs/deployment.md §7) are not built: there are structured logs, health
+  checks and request ids.
+- **The mobile matrix on real devices.** CI covers phone viewports in Chromium.
+- **Selling to an organization.** Checkout still sells to an account. An
+  organization without its own subscription is covered by its owner's, for the
+  first organization they created. Workspace features are likewise decided by the
+  plan of the workspace's owner account, not by the organization it belongs to.
+- **Moving a workspace between organizations**, and linking one that was left
+  unlinked. `workspaces.organization_id` therefore stays nullable.
+- **Deleting an organization or transferring it.** The schema cascades to its
+  workspaces, so this needs a decision before it needs a button.
+- **Organization storage has no quota.** The screen reports the encrypted bytes
+  its workspaces hold. The plan's storage limit is spent by cloud backups, which
+  belong to an account.
 - **SSO, SCIM, custom domains and branding.** Columns and settings fields exist;
   nothing reads them.
+
+### Built since (organizations, account mail, deployment)
+
+- The **organization screen** (`/organization`): plan and usage, managers, roles,
+  invitations, workspaces, renaming, the log. In three languages.
+- **Organization audit log**, usage across workspaces, listing and withdrawing
+  invitations, leaving, and naming the organization a new workspace belongs to.
+- **Deployment files** and an executable restore drill; end-to-end tests, image
+  builds and the drill run in CI.
+
+Found and fixed on the way:
+
+- **Password reset sent nothing.** The hook was there and nobody had connected
+  it, so a forgotten password was a lost account. The link is now emailed, and a
+  changed password is announced.
+- **The refresh cookie was not `Secure` in production** unless `COOKIE_SECURE`
+  was set: an unset flag was parsed as `false` before the default could apply.
+  The same mistake kept migrations from running on boot in development.
+- **The API could not start in production at all**: the only billing provider was
+  the one production refuses. `none` is the honest alternative.
+- **The build left out the worker and the migrations**, so a deployed image could
+  neither prepare its database nor deliver a reminder.
+- **An organization admin could demote or remove its owner.**
+- **An expired invitation held a seat** and blocked inviting that person again.
+- **Updating an organization returned its settings**, SSO client id included;
+  dropped a new slug in PostgreSQL; and erased unsent fields in memory.
+- **`migrate:users` without `STORAGE_DRIVER`** migrated an empty in-memory store
+  and reported success. `.env` was documented and never loaded.
+- **Backup result emails** had templates, preferences and a status column, and no
+  sender.
+- **The sync conflict tests failed about every other run**: two edits in the same
+  millisecond are a tie, broken by a random device id.
 
 ### Also in this pass (repairing Phases 18 and 19)
 
@@ -191,8 +220,8 @@ Phase 18/19 shipped with `pnpm verify` red, which is how all of this reached
 - **Email retry with backoff.** A failed delivery is recorded and picked up by a
   later run, but attempts are not spaced out yet; that belongs with a real job
   queue.
-- **Backup and security emails.** The templates exist and are tested; wiring
-  them to the backup pipeline and to session events is a small follow-up.
+- **More security emails.** A changed password is announced; a new device or a
+  removed one is not yet.
 - **Real push delivery.** Untestable in this environment — see
   docs/notifications.md §7.
 
@@ -218,8 +247,6 @@ Phase 18/19 shipped with `pnpm verify` red, which is how all of this reached
   Phase 5's bound. Multipart and streaming belong together.
 - **Retention job.** `listExpired` exists and is tested; the scheduler that
   calls it arrives with the job runner in Phase 12.
-- **Backup emails.** `email_status` is a column with no sender behind it yet
-  (Phase 12).
 - **"Finish workday".** The product's daily trigger (§24, §62) is a UI flow on
   top of "Back up now"; it belongs with the dashboard work once notifications
   can nag about a missed day.
@@ -253,9 +280,6 @@ Phase 18/19 shipped with `pnpm verify` red, which is how all of this reached
   behind `src/storage/ports.ts`. That is Phase 8's job; the auth code does not
   change when the PostgreSQL adapter arrives, and its tests will run against
   both.
-- **Password reset email.** The API issues the token and calls a hook; sending
-  it is Phase 12 (docs/notifications.md §4). Until then the token is only
-  available to the process that handles the hook.
 - **Email verification and OIDC (Google, Apple).** The schema has the fields and
   `identities` is designed for it (docs/postgres-schema.md); neither is wired.
 - **Session list and remote sign-out.** Devices can be listed and removed;

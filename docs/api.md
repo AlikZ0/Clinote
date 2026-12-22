@@ -120,7 +120,7 @@ POST /webhooks/billing/:provider       provider webhook, signature-verified
 
 ```
 GET    /workspaces                        → [{ id, name, role, memberCount }]
-POST   /workspaces                        { id, name, sealedKey }
+POST   /workspaces                        { id, name, sealedKey, organizationId? }
 PATCH  /workspaces/:id                    { name }
 GET    /workspaces/:id/members            → [{ userId, email, role, joinedAt, hasKey }]
 POST   /workspaces/:id/invites            { email, role }   → { invite, token? }
@@ -156,14 +156,42 @@ Notes that are not obvious from the shapes:
 - **Membership is checked before existence.** A non-member gets `404` for a
   workspace that exists and for one that does not.
 
-## 11. Health
+## 11. Organizations — `/organizations`
+
+Billing and management, never records. A role here opens no workspace.
+
+```
+GET    /organizations                             → { organizations }
+POST   /organizations                             { name, slug } → { organization }
+GET    /organizations/:id                         → { organization }
+PATCH  /organizations/:id                         { name?, slug?, branding?, settings? }   owner
+GET    /organizations/:id/overview                → { plan, usage, limits, workspaces }
+GET    /organizations/:id/audit?limit=&before=    → { events }
+GET    /organizations/:id/members                 → { members }
+PATCH  /organizations/:id/members/:userId/role    { role }                                 admin
+DELETE /organizations/:id/members/:userId         admin, or yourself to leave
+GET    /organizations/:id/invites                 → { invites }                            admin
+POST   /organizations/:id/invites                 { email, role } → { invite, token? }     admin
+DELETE /organizations/:id/invites/:inviteId       admin
+POST   /organizations/invites/:token/accept       → { organization: { id } }
+```
+
+- **The owner cannot be demoted, removed, or leave.**
+- **`usage.storageBytes` is encrypted sync data**, not the backups that the
+  plan's storage limit counts, so the two must not be shown as a fraction.
+- **`settings` is write-only.** It holds SSO client ids.
+- **A first organization takes in** the unlinked workspaces its creator owns.
+- **`organizationId` on a new workspace** requires membership. Left out, it is
+  filled in for somebody in exactly one organization and stays empty otherwise.
+
+## 12. Health
 
 ```
 GET /health/live      → 200
 GET /health/ready     → dependencies (db, storage, queue)
 ```
 
-## 12. Rate limits
+## 13. Rate limits
 
 Auth routes: strict per IP + per account. `/sync/push`: per device, burst +
 sustained. `/backups/init`: low, per account. Limits return `429` with

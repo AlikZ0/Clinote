@@ -55,6 +55,8 @@ export default defineConfig({
     trace: 'retain-on-failure',
     screenshot: 'only-on-failure',
     video: 'retain-on-failure',
+    // For machines that come with a browser and cannot download Playwright's.
+    launchOptions: { executablePath: process.env.E2E_CHROMIUM_PATH || undefined },
   },
 
   projects: [
@@ -89,7 +91,10 @@ export default defineConfig({
       stdout: 'ignore',
       stderr: 'pipe',
       env: {
-        NODE_ENV: 'development',
+        // Every browser here shares one address, so the per-address limits of a
+        // real deployment (ten sign-ups in fifteen minutes) end the run early.
+        // `test` raises those limits and changes nothing else these flows use.
+        NODE_ENV: 'test',
         PORT: String(API_PORT),
         HOST: '127.0.0.1',
         TRUST_PROXY: '0',

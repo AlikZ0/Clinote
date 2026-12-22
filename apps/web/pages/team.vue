@@ -11,10 +11,13 @@ import type { PendingGrant, WorkspaceMemberView } from '~/composables/useWorkspa
 
 const { t, tag } = useI18n()
 const workspace = useWorkspace()
+const organization = useOrganization()
 const { isAuthenticated } = useAuth()
 const encryption = useEncryption()
 
 const name = ref('')
+/** Asked only of somebody in several: with one, the server already knows. */
+const organizationId = ref<string | undefined>()
 const inviteEmail = ref('')
 const inviteRole = ref<WorkspaceRole>('assistant')
 const inviteToken = ref<string | null>(null)
@@ -32,6 +35,10 @@ onMounted(async () => {
   if (!isAuthenticated.value) return
   await workspace.refresh()
   await load()
+  await organization.refresh()
+  if (organization.organizations.value.length > 1) {
+    organizationId.value = organization.activeId.value ?? undefined
+  }
 })
 
 // The shell establishes the workspace and its key asynchronously. Reacting to
@@ -54,7 +61,7 @@ async function load(): Promise<void> {
 
 async function createWorkspace(): Promise<void> {
   if (name.value.trim().length === 0) return
-  if (await workspace.create(name.value.trim())) {
+  if (await workspace.create(name.value.trim(), organizationId.value)) {
     name.value = ''
     await load()
   }
@@ -111,6 +118,7 @@ function describeAction(action: string): string {
     <header class="stack stack--tight">
       <h1>{{ t('workspace.title') }}</h1>
       <p class="hint">{{ t('workspace.intro') }}</p>
+      <NuxtLink v-if="isAuthenticated" to="/organization">{{ t('organization.title') }}</NuxtLink>
     </header>
 
     <div v-if="!isAuthenticated" class="card">
@@ -146,6 +154,18 @@ function describeAction(action: string): string {
         <label class="field">
           <span>{{ t('workspace.name') }}</span>
           <input v-model="name" class="input" :placeholder="t('workspace.namePlaceholder')" />
+        </label>
+        <label v-if="organization.organizations.value.length > 1" class="field">
+          <span>{{ t('workspace.organization') }}</span>
+          <select v-model="organizationId" class="input">
+            <option
+              v-for="item in organization.organizations.value"
+              :key="item.id"
+              :value="item.id"
+            >
+              {{ item.name }}
+            </option>
+          </select>
         </label>
         <button
           type="button"

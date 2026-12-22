@@ -151,8 +151,10 @@ export const organizationAuditActions = [
   'ORG_UPDATED',
   'MEMBER_INVITED',
   'MEMBER_JOINED',
+  'INVITE_REVOKED',
   'MEMBER_REMOVED',
   'ROLE_CHANGED',
+  'WORKSPACE_ADDED',
   'PLAN_CHANGED',
   'SEATS_UPDATED',
   'BRANDING_UPDATED',
@@ -172,6 +174,15 @@ export const organizationAuditEventSchema = z.object({
   details: z.record(z.string(), z.unknown()).nullable(),
   createdAt: z.iso.datetime(),
 })
+
+/** What a member sees first: the plan, what is used, and what it is used by. */
+export interface OrganizationOverview {
+  plan: { id: string; name: string; status: string; expiresAt: string | null }
+  /** Sizes and counts only. Nothing here is derived from what a record says. */
+  usage: { members: number; workspaces: number; devices: number; storageBytes: number }
+  limits: { maxMembers: number; maxWorkspaces: number }
+  workspaces: { id: string; name: string; memberCount: number; createdAt: string }[]
+}
 
 export type Organization = z.infer<typeof organizationSchema>
 export type OrganizationMember = z.infer<typeof organizationMemberSchema>

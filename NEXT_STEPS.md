@@ -1,5 +1,9 @@
 # Передача к Phase 19 P1 - Финальный Отчет
 
+> **History.** Kept for context. The admin UI, metrics and audit log planned here
+> exist now, in Vue. For the current state see [`docs/roadmap.md`](docs/roadmap.md)
+> and [`CLAUDE.md`](CLAUDE.md).
+
 **Статус Phase 19 P0**: ✅ Работает и покрыто тестами.
 
 > **Поправка.** Этот файл был написан до того, как что-либо из описанного

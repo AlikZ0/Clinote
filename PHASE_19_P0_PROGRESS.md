@@ -1,5 +1,9 @@
 # Phase 19 P0: Organization Migration Service
 
+> **History.** Kept for context. The admin UI, metrics and audit log planned here
+> exist now, in Vue. For the current state see [`docs/roadmap.md`](docs/roadmap.md)
+> and [`CLAUDE.md`](CLAUDE.md).
+
 **Status:** ✅ **Working, and covered by tests** — but not on the strength of
 what this document originally claimed.
 

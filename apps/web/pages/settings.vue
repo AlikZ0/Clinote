@@ -125,6 +125,7 @@ function priceLabel(amount: number): string {
         </template>
         <p v-if="devicesError" class="hint warn">{{ devicesError }}</p>
 
+        <NuxtLink to="/organization" class="button">{{ t('organization.title') }}</NuxtLink>
         <button type="button" class="button" @click="signOut">{{ t('common.signOut') }}</button>
       </template>
 

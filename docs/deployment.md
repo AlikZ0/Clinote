@@ -8,8 +8,7 @@ api   Fastify — stateless container, N replicas behind a load balancer
 jobs  same image as api, started with a worker entrypoint
 db    PostgreSQL (managed), point-in-time recovery enabled
 store S3-compatible object storage, private buckets, lifecycle rules
-queue Redis or Postgres-backed job queue (single implementation behind an
-      interface so it can be swapped)
+queue none yet: the worker polls PostgreSQL
 mail  transactional email provider (behind an interface)
 ```
 
@@ -86,6 +85,11 @@ policy matching the retention entitlements. Restore drills are performed and
 documented quarterly — a backup product that cannot restore its own database is
 not credible.
 
+`scripts/restore-drill.sh` is that drill for the database: it dumps
+`DATABASE_URL`, restores into a scratch database, compares every table's row
+count and the applied migrations, and cleans up. CI runs it on every change. It
+does not cover object storage, where the backups themselves are.
+
 ## 7. Observability
 
 Structured logs with the redaction middleware (`security.md` §7), request ids
@@ -107,21 +111,9 @@ server**: two policies intersect, and a stale copy blocks the app.
 
 What the web server should add, because a meta tag cannot:
 
-```nginx
-add_header X-Frame-Options DENY always;
-add_header X-Content-Type-Options nosniff always;
-add_header Referrer-Policy no-referrer always;
-add_header Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=()" always;
-add_header Strict-Transport-Security "max-age=31536000; includeSubDomains" always;
-
-# index.html must not be cached, or an update never reaches an open tab.
-location = /index.html { add_header Cache-Control "no-cache" always; }
-# Hashed assets are immutable by construction.
-location /_nuxt/ { add_header Cache-Control "public, max-age=31536000, immutable" always; }
-
-# Single-page app: unknown paths are routes, not missing files.
-location / { try_files $uri $uri/ /index.html; }
-```
+`deploy/nginx.conf` does this, and is worth reading for two traps: nginx drops
+inherited `add_header` lines in a block that adds its own, and a missing hashed
+asset must be a 404 rather than the app shell. HSTS belongs on whatever ends TLS.
 
 Serve the API from the same origin where possible. That is what lets the
 refresh cookie stay `SameSite=Strict`, and it keeps `connect-src 'self'`
@@ -132,3 +124,30 @@ Set `TRUST_PROXY` to the number of reverse proxies actually in front of the
 API. Zero (the default) means the socket address is the client. Any other value
 must match reality: too high and a client can forge its own address, too low
 and every request appears to come from the load balancer.
+
+## 10. One machine, with Docker Compose
+
+```bash
+cp deploy/.env.example deploy/.env      # fill it in
+docker compose -f deploy/docker-compose.yml up -d --build
+```
+
+This starts the migrations, then the API and one worker, then nginx on `:8080`
+with the app and `/api` on one origin. PostgreSQL, object storage and SMTP stay
+outside: they hold what must outlive the machine. Put a TLS proxy in front; the
+refresh cookie is `Secure` and service workers need HTTPS.
+
+| Command in the API image     | What it is                                               |
+| ---------------------------- | -------------------------------------------------------- |
+| `node dist/server.js`        | the API                                                  |
+| `node dist/worker.js`        | reminders and retention; run exactly one                 |
+| `node dist/migrate.js`       | schema and plan catalog; before each release             |
+| `node dist/migrate-users.js` | accounts to organizations (`MIGRATION_USERS_TO_ORGS.md`) |
+
+Object storage must accept `PUT` and `GET` from the app's origin (CORS), because
+devices talk to it directly, and `S3_ENDPOINT` must be an address a browser can
+reach. It is also baked into the web image's security policy: rebuild that image
+when it changes.
+
+`BILLING_PROVIDER=none` is the only value production accepts today. Nobody can
+buy a plan with it; plans are then granted in the `subscriptions` table.

@@ -44,6 +44,12 @@ Environment:
   }
 
   const env = loadEnv()
+  if (env.STORAGE_DRIVER !== 'postgres') {
+    // The default driver is an empty in-memory store: migrating that succeeds,
+    // reports completion and changes nothing.
+    console.error('Set STORAGE_DRIVER=postgres and DATABASE_URL: there is nothing to migrate here.')
+    process.exit(1)
+  }
   const storage = await createStorage(env)
   const { stores } = storage
 

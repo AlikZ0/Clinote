@@ -9,7 +9,7 @@
  */
 import { FREE_PLAN_ID } from '@clinote/config'
 import type { Entitlement } from '@clinote/types'
-import type { Stores } from './storage'
+import type { Stores, SubscriptionRecord } from './storage'
 
 const ENTITLED_STATUSES = new Set(['active', 'trialing'])
 
@@ -74,7 +74,7 @@ export async function resolveOrganizationEntitlement(
   stores: Stores,
   organizationId: string,
 ): Promise<Entitlement> {
-  const subscription = await stores.subscriptions.findByOrganizationId(organizationId)
+  const subscription = await findPayingSubscription(stores, organizationId)
 
   const entitled = subscription !== null && ENTITLED_STATUSES.has(subscription.status)
   const planId = entitled ? subscription.planId : FREE_PLAN_ID
@@ -88,23 +88,56 @@ export async function resolveOrganizationEntitlement(
     )
   }
 
+  const usage = await stores.organizations.usage(organizationId)
+
   return {
     planId: plan.id,
     status: subscription?.status ?? 'active',
     features: plan.features,
     limits: plan.limits,
     usage: {
-      // Storage and devices are still measured per account, not per
-      // organization: an org's quota is the sum over its workspaces, and
-      // nothing aggregates that yet. Reporting zero is honest about what is
-      // measured; the members count is the one the invite path gates on, and
-      // it is real.
-      storageBytes: 0,
-      devices: 0,
+      // Encrypted sync data held for the organization's workspaces. Not the
+      // number `limits.storageBytes` caps: that quota is spent by cloud
+      // backups, which still belong to an account.
+      storageBytes: usage.storageBytes,
+      devices: usage.devices,
       members: await stores.organizations.countMembers(organizationId),
     },
     expiresAt: subscription?.currentPeriodEnd ?? null,
   }
+}
+
+/**
+ * The subscription that covers an organization.
+ *
+ * Its own, when it has a live one. Otherwise the owner's account subscription:
+ * checkout still sells to accounts, so without this somebody could buy Business
+ * in the app and find their organization on Free.
+ *
+ * One subscription covers one organization — the first its owner created.
+ * Covering all of them would let a single payment seat a new team in every
+ * organization somebody cares to create.
+ */
+async function findPayingSubscription(
+  stores: Stores,
+  organizationId: string,
+): Promise<SubscriptionRecord | null> {
+  const own = await stores.subscriptions.findByOrganizationId(organizationId)
+  if (own && ENTITLED_STATUSES.has(own.status)) return own
+
+  const organization = await stores.organizations.findById(organizationId)
+  if (!organization) return own
+
+  const { ownerUserId } = organization
+  const personal = await stores.subscriptions.findByUserId(ownerUserId)
+  if (!personal || !ENTITLED_STATUSES.has(personal.status)) return own
+  // Already spoken for by the organization it was migrated to.
+  if (personal.organizationId && personal.organizationId !== organizationId) return own
+
+  const first = (await stores.organizations.listForUser(ownerUserId)).find(
+    (candidate) => candidate.ownerUserId === ownerUserId,
+  )
+  return first?.id === organizationId ? personal : own
 }
 
 /**

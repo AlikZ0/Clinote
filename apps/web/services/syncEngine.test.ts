@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { AppError } from '@clinote/shared'
 import type { LocalCore } from '~/database'
 import { createTestCore, draftAppointment, draftClient, draftWork } from '../test/factories'
@@ -17,7 +17,19 @@ let syncB: SyncEngine
 
 const PASSPHRASE = 'correct horse battery staple'
 
+/**
+ * These tests say "B edited after A". Two edits in the same millisecond are a
+ * tie, which the clock breaks by device id — random here, so the suite failed
+ * about every other run. Time that always advances makes "after" mean after.
+ */
+function useAdvancingClock(): void {
+  const realNow = Date.now.bind(Date)
+  let last = 0
+  vi.spyOn(Date, 'now').mockImplementation(() => (last = Math.max(last + 1, realNow())))
+}
+
 beforeEach(async () => {
+  useAdvancingClock()
   server = new FakeSyncServer()
 
   // Both devices unlock the same account key, which is the only way device B
@@ -33,6 +45,7 @@ beforeEach(async () => {
 })
 
 afterEach(() => {
+  vi.restoreAllMocks()
   deviceA.close()
   deviceB.close()
 })

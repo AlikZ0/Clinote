@@ -5,13 +5,13 @@
   "type": "module",
   "main": "./src/index.ts",
   "scripts": {
-    "dev": "tsx watch src/server.ts",
+    "dev": "tsx watch --env-file-if-exists=.env src/server.ts",
     "build": "tsup",
     "start": "node dist/server.js",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "migrate": "tsx src/db/cli.ts",
-    "migrate:users": "tsx src/cli/migrateUsers.ts",
-    "worker": "tsx src/worker.ts"
+    "migrate": "tsx --env-file-if-exists=.env src/db/cli.ts",
+    "migrate:users": "tsx --env-file-if-exists=.env src/cli/migrateUsers.ts",
+    "worker": "tsx --env-file-if-exists=.env src/worker.ts"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1117.0",

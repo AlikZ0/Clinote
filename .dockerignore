@@ -1,0 +1,11 @@
+**/node_modules
+**/dist
+**/.output
+**/.nuxt
+**/.nitro
+**/.env
+**/.env.*
+!**/.env.example
+**/test-results
+**/playwright-report
+.git

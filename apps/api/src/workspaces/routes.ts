@@ -13,6 +13,7 @@ import {
   changeRoleRequestSchema,
   createWorkspaceRequestSchema,
   inviteMemberRequestSchema,
+  workspaceOrganizationSchema,
   can,
   type WorkspaceRole,
 } from '@clinote/types'
@@ -22,8 +23,9 @@ import { resolveEntitlement } from '../entitlements'
 import type { EmailSender } from '../notifications/senders'
 import { createRequireAuth, requireAuthContext } from '../plugins/authenticate'
 import type { Stores } from '../storage'
+import { requireOrgMembership } from '../organizations/access'
 import { requireMembership, requireWorkspaceFeature } from './access'
-import { recordAudit } from './audit'
+import { recordAudit, recordOrganizationAudit } from './audit'
 
 const INVITE_TTL_HOURS = 72
 const AUDIT_PAGE_LIMIT = 100
@@ -42,6 +44,7 @@ const identitySchema = z.object({
 })
 
 const createBodySchema = createWorkspaceRequestSchema.extend({
+  ...workspaceOrganizationSchema.shape,
   /**
    * Chosen by the device, like every other id in this product.
    *
@@ -146,14 +149,14 @@ export async function registerWorkspaceRoutes(
     }
 
     // A workspace belongs to exactly one organization (docs/architecture.md).
-    // Where the creator has a single organization — which is what the personal
-    // organization each account gets makes true — that is the one paying for
-    // this workspace, so link it now rather than leaving a row for a backfill
-    // to find later. Choosing between several is a decision only the caller can
-    // make, and needs an organizationId on the request before it can be made
-    // here; until then those workspaces stay unlinked, as they were before.
+    // The request may name it; somebody with a single organization need not.
+    // Somebody in several who names none gets an unlinked workspace rather than
+    // a guess, because guessing puts a practice on the wrong bill.
     const memberOf = await stores.organizations.listForUser(userId)
-    const organizationId = memberOf.length === 1 ? memberOf[0]!.id : null
+    const organizationId = body.organizationId ?? (memberOf.length === 1 ? memberOf[0]!.id : null)
+    if (body.organizationId) {
+      await requireOrgMembership(stores, body.organizationId, userId, 'billing.manage')
+    }
 
     const now = nowIso()
     const workspace = await stores.workspaces.create({
@@ -188,6 +191,14 @@ export async function registerWorkspaceRoutes(
       resourceType: 'workspace',
       resourceId: workspace.id,
     })
+    if (organizationId) {
+      await recordOrganizationAudit(stores, request, 'WORKSPACE_ADDED', {
+        organizationId,
+        userId,
+        resourceType: 'workspace',
+        resourceId: workspace.id,
+      })
+    }
 
     reply.status(201)
     return { workspace: { ...workspace, role: 'owner' as WorkspaceRole, memberCount: 1 } }

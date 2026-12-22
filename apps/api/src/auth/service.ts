@@ -157,7 +157,7 @@ export class AuthService {
     return { token, userId: user.id }
   }
 
-  async resetPassword(token: string, password: string): Promise<void> {
+  async resetPassword(token: string, password: string): Promise<{ userId: string }> {
     const record = await this.stores.passwordResets.findByTokenHash(hashToken(token))
     const invalid = new AppError('validation_failed', {
       message: 'This reset link is no longer valid. Request a new one.',
@@ -172,6 +172,7 @@ export class AuthService {
     await this.stores.passwordResets.markUsed(record.tokenHash, new Date().toISOString())
     // A password change ends every session: that is the point of changing it.
     await this.stores.sessions.revokeAllForUser(user.id)
+    return { userId: user.id }
   }
 
   async me(userId: string): Promise<{ user: User; entitlement: Entitlement }> {

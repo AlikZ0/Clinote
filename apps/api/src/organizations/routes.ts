@@ -16,8 +16,7 @@ import {
   updateOrganizationRequestSchema,
   inviteOrganizationMemberRequestSchema,
   changeOrganizationRoleRequestSchema,
-  canOrg,
-  type OrganizationPermission,
+  type OrganizationOverview,
   type OrganizationRole,
 } from '@clinote/types'
 import { z } from 'zod'
@@ -26,48 +25,43 @@ import { resolveOrganizationEntitlement } from '../entitlements'
 import type { EmailSender } from '../notifications/senders'
 import { createRequireAuth, requireAuthContext } from '../plugins/authenticate'
 import type { OrganizationRecord, Stores } from '../storage/ports'
+import { recordOrganizationAudit } from '../workspaces/audit'
+import { requireOrgMembership } from './access'
 
 const INVITE_TTL_HOURS = 72
+const AUDIT_PAGE_LIMIT = 100
 
 const hashToken = (token: string): string => createHash('sha256').update(token).digest('hex')
 
+/** What a member may see. `settings` stays behind: it holds SSO client ids. */
+function toPublic(org: OrganizationRecord, role: OrganizationRole, memberCount: number) {
+  return {
+    id: org.id,
+    name: org.name,
+    slug: org.slug,
+    role,
+    logoUrl: org.logoUrl,
+    primaryColor: org.primaryColor,
+    secondaryColor: org.secondaryColor,
+    customDomain: org.customDomain,
+    memberCount,
+    createdAt: org.createdAt,
+  }
+}
+
 /**
- * Require the caller to be a member of an organization with a specific permission.
- *
- * Both failures are `forbidden`. "You are not a member" and "your role does not
- * allow this" are the same 403 to the caller, and inventing a code outside
- * ERROR_CODES made app.ts fall through to 500 — a permission check reported as a
- * server fault, in the response and in the log alike.
- *
- * @throws AppError('not_found') if the organization does not exist
- * @throws AppError('forbidden') if the caller is not a member, or their role
- *   does not grant the permission
+ * The owner is not a role somebody can be given or lose here. Without this an
+ * admin could demote or remove the person whose organization it is.
  */
-async function requireOrgMembership(
-  stores: Stores,
-  organizationId: string,
-  userId: string,
-  permission?: OrganizationPermission,
-): Promise<{ organization: OrganizationRecord; role: OrganizationRole }> {
-  const org = await stores.organizations.findById(organizationId)
-  if (!org) {
-    throw new AppError('not_found', { message: 'Organization not found' })
-  }
-
+async function requireNotOwner(stores: Stores, organizationId: string, userId: string) {
   const member = await stores.organizations.findMember(organizationId, userId)
-  if (!member || !member.joinedAt) {
+  if (!member) throw new AppError('not_found', { message: 'Member not found' })
+  if (member.role === 'owner') {
     throw new AppError('forbidden', {
-      message: 'You are not a member of this organization',
+      message: 'The owner of an organization cannot be changed or removed',
     })
   }
-
-  if (permission && !canOrg(member.role, permission)) {
-    throw new AppError('forbidden', {
-      message: `Your role (${member.role}) does not allow ${permission}`,
-    })
-  }
-
-  return { organization: org, role: member.role }
+  return member
 }
 
 export async function registerOrganizationRoutes(
@@ -104,7 +98,9 @@ export async function registerOrganizationRoutes(
   /**
    * Create a new organization.
    *
-   * The creator becomes the owner. A default workspace is created for this org.
+   * The creator becomes the owner. If this is their only organization, the
+   * workspaces they already own and that belong to none come with it — the same
+   * rule a new workspace follows.
    */
   app.post('/api/v1/organizations', { preHandler: requireAuth }, async (request, reply) => {
     const { userId } = requireAuthContext(request)
@@ -143,17 +139,26 @@ export async function registerOrganizationRoutes(
       joinedAt: now,
     })
 
-    reply.status(201)
-    return {
-      organization: {
-        id: org.id,
-        name: org.name,
-        slug: org.slug,
-        role: 'owner' as OrganizationRole,
-        memberCount: 1,
-        createdAt: org.createdAt,
-      },
+    await recordOrganizationAudit(stores, request, 'ORG_CREATED', {
+      organizationId: org.id,
+      userId,
+    })
+
+    if ((await stores.organizations.listForUser(userId)).length === 1) {
+      for (const workspace of await stores.workspaces.listForUser(userId)) {
+        if (workspace.ownerUserId !== userId || workspace.organizationId) continue
+        await stores.workspaces.update(workspace.id, { organizationId: org.id })
+        await recordOrganizationAudit(stores, request, 'WORKSPACE_ADDED', {
+          organizationId: org.id,
+          userId,
+          resourceType: 'workspace',
+          resourceId: workspace.id,
+        })
+      }
     }
+
+    reply.status(201)
+    return { organization: toPublic(org, 'owner', 1) }
   })
 
   /**
@@ -168,18 +173,81 @@ export async function registerOrganizationRoutes(
     const { organization: org, role } = await requireOrgMembership(stores, id, userId)
 
     return {
-      organization: {
-        id: org.id,
-        name: org.name,
-        slug: org.slug,
-        role,
-        logoUrl: org.logoUrl,
-        primaryColor: org.primaryColor,
-        secondaryColor: org.secondaryColor,
-        customDomain: org.customDomain,
-        memberCount: await stores.organizations.countMembers(id),
-        createdAt: org.createdAt,
-      },
+      organization: toPublic(org, role, await stores.organizations.countMembers(id)),
+    }
+  })
+
+  /** The plan, what is used of it, and by which workspaces. */
+  app.get(
+    '/api/v1/organizations/:id/overview',
+    { preHandler: requireAuth },
+    async (request): Promise<OrganizationOverview> => {
+      const { userId } = requireAuthContext(request)
+      const { id } = z.object({ id: z.uuid() }).parse(request.params)
+      await requireOrgMembership(stores, id, userId, 'analytics.read')
+
+      const entitlement = await resolveOrganizationEntitlement(stores, id)
+      const plan = await stores.plans.findById(entitlement.planId)
+      const workspaces = await stores.organizations.listWorkspaces(id)
+
+      return {
+        plan: {
+          id: entitlement.planId,
+          name: plan?.name ?? entitlement.planId,
+          status: entitlement.status,
+          expiresAt: entitlement.expiresAt,
+        },
+        usage: {
+          members: entitlement.usage.members,
+          devices: entitlement.usage.devices,
+          storageBytes: entitlement.usage.storageBytes,
+          workspaces: workspaces.length,
+        },
+        limits: {
+          maxMembers: entitlement.limits.maxMembers ?? 0,
+          maxWorkspaces: entitlement.limits.maxWorkspaces ?? 0,
+        },
+        workspaces: await Promise.all(
+          workspaces.map(async (workspace) => ({
+            id: workspace.id,
+            name: workspace.name,
+            memberCount: await stores.workspaces.countMembers(workspace.id),
+            createdAt: workspace.createdAt,
+          })),
+        ),
+      }
+    },
+  )
+
+  app.get('/api/v1/organizations/:id/audit', { preHandler: requireAuth }, async (request) => {
+    const { userId } = requireAuthContext(request)
+    const { id } = z.object({ id: z.uuid() }).parse(request.params)
+    const query = z
+      .object({
+        before: z
+          .string()
+          .regex(/^\d{1,18}$/)
+          .optional(),
+        limit: z.coerce.number().int().positive().max(AUDIT_PAGE_LIMIT).default(50),
+      })
+      .parse(request.query)
+    await requireOrgMembership(stores, id, userId, 'audit.read')
+
+    const events = await stores.organizations.listAudit(id, query)
+    return {
+      events: await Promise.all(
+        events.map(async (event) => ({
+          id: event.id,
+          action: event.action,
+          actorEmail: event.userId
+            ? ((await stores.users.findById(event.userId))?.email ?? null)
+            : null,
+          resourceType: event.resourceType,
+          resourceId: event.resourceId,
+          details: event.details,
+          createdAt: event.createdAt,
+        })),
+      ),
     }
   })
 
@@ -193,7 +261,21 @@ export async function registerOrganizationRoutes(
     const { id } = z.object({ id: z.uuid() }).parse(request.params)
     const body = updateOrganizationRequestSchema.parse(request.body)
 
-    await requireOrgMembership(stores, id, userId, 'organization.manage')
+    const { role } = await requireOrgMembership(stores, id, userId, 'organization.manage')
+
+    // Both are unique. Asking first turns a constraint violation, which is a
+    // 500, into an answer the person can act on.
+    const slugOwner = body.slug ? await stores.organizations.findBySlug(body.slug) : null
+    if (slugOwner && slugOwner.id !== id) {
+      throw new AppError('validation_failed', {
+        message: 'That organization slug is already in use',
+      })
+    }
+    const domain = body.branding?.customDomain
+    const domainOwner = domain ? await stores.organizations.findByCustomDomain(domain) : null
+    if (domainOwner && domainOwner.id !== id) {
+      throw new AppError('validation_failed', { message: 'That domain is already in use' })
+    }
 
     const updated = await stores.organizations.update(id, {
       name: body.name,
@@ -205,7 +287,15 @@ export async function registerOrganizationRoutes(
       settings: body.settings ? JSON.parse(JSON.stringify(body.settings)) : undefined,
     })
 
-    return { organization: updated }
+    await recordOrganizationAudit(stores, request, 'ORG_UPDATED', {
+      organizationId: id,
+      userId,
+      details: { fields: Object.keys(body) },
+    })
+
+    return {
+      organization: toPublic(updated, role, await stores.organizations.countMembers(id)),
+    }
   })
 
   /**
@@ -256,7 +346,16 @@ export async function registerOrganizationRoutes(
       // Check plan allows additional members
       const entitlement = await resolveOrganizationEntitlement(stores, id)
       const members = await stores.organizations.countMembers(id)
-      const outstanding = await stores.organizations.listPendingInvites(id)
+      const outstanding = []
+      for (const candidate of await stores.organizations.listPendingInvites(id)) {
+        // An expired invitation can never be accepted, so it must not hold a
+        // seat, nor stop the same person from being invited again.
+        if (new Date(candidate.expiresAt) < new Date()) {
+          await stores.organizations.deleteInvite(candidate.id)
+        } else {
+          outstanding.push(candidate)
+        }
+      }
       const maxMembers = entitlement.limits.maxMembers ?? 0
       // Pending invites count: otherwise the limit is trivially exceeded by
       // inviting everyone at once and letting them accept later.
@@ -316,6 +415,14 @@ export async function registerOrganizationRoutes(
         ].join('\n'),
       })
 
+      await recordOrganizationAudit(stores, request, 'MEMBER_INVITED', {
+        organizationId: id,
+        userId,
+        resourceType: 'invite',
+        resourceId: invite.id,
+        details: { role: invite.role },
+      })
+
       reply.status(201)
       return {
         invite: {
@@ -329,6 +436,53 @@ export async function registerOrganizationRoutes(
         // could ever be accepted.
         token: options.env.NODE_ENV === 'production' ? undefined : token,
       }
+    },
+  )
+
+  app.get('/api/v1/organizations/:id/invites', { preHandler: requireAuth }, async (request) => {
+    const { userId } = requireAuthContext(request)
+    const { id } = z.object({ id: z.uuid() }).parse(request.params)
+    await requireOrgMembership(stores, id, userId, 'members.invite')
+
+    const now = new Date()
+    return {
+      invites: (await stores.organizations.listPendingInvites(id))
+        .filter((invite) => new Date(invite.expiresAt) >= now)
+        .map((invite) => ({
+          id: invite.id,
+          email: invite.email,
+          role: invite.role,
+          expiresAt: invite.expiresAt,
+        })),
+    }
+  })
+
+  /** Withdraws an invitation; its code stops working at once. */
+  app.delete(
+    '/api/v1/organizations/:id/invites/:inviteId',
+    { preHandler: requireAuth },
+    async (request, reply) => {
+      const { userId } = requireAuthContext(request)
+      const params = z.object({ id: z.uuid(), inviteId: z.uuid() }).parse(request.params)
+      await requireOrgMembership(stores, params.id, userId, 'members.invite')
+
+      // Looked up through the organization, so an id from another one is
+      // simply not found rather than deleted.
+      const pending = await stores.organizations.listPendingInvites(params.id)
+      if (!pending.some((invite) => invite.id === params.inviteId)) {
+        throw new AppError('not_found', { message: 'Invitation not found' })
+      }
+
+      await stores.organizations.deleteInvite(params.inviteId)
+      await recordOrganizationAudit(stores, request, 'INVITE_REVOKED', {
+        organizationId: params.id,
+        userId,
+        resourceType: 'invite',
+        resourceId: params.inviteId,
+      })
+
+      reply.status(204)
+      return null
     },
   )
 
@@ -348,14 +502,19 @@ export async function registerOrganizationRoutes(
 
       await requireOrgMembership(stores, params.id, actorId, 'members.manage')
 
-      const member = await stores.organizations.findMember(params.id, params.userId)
-      if (!member) {
-        throw new AppError('not_found', { message: 'Member not found' })
-      }
+      const member = await requireNotOwner(stores, params.id, params.userId)
 
       const updated = await stores.organizations.putMember({
         ...member,
         role: body.role,
+      })
+
+      await recordOrganizationAudit(stores, request, 'ROLE_CHANGED', {
+        organizationId: params.id,
+        userId: actorId,
+        resourceType: 'user',
+        resourceId: params.userId,
+        details: { from: member.role, to: body.role },
       })
 
       return { member: updated }
@@ -365,7 +524,8 @@ export async function registerOrganizationRoutes(
   /**
    * Remove a member from the organization.
    *
-   * Requires members.manage permission (admin+).
+   * Requires members.manage permission (admin+), except to leave: nobody needs
+   * permission for that. The owner can do neither.
    */
   app.delete(
     '/api/v1/organizations/:id/members/:userId',
@@ -374,9 +534,17 @@ export async function registerOrganizationRoutes(
       const { userId: actorId } = requireAuthContext(request)
       const params = z.object({ id: z.uuid(), userId: z.uuid() }).parse(request.params)
 
-      await requireOrgMembership(stores, params.id, actorId, 'members.manage')
+      const leaving = params.userId === actorId
+      await requireOrgMembership(stores, params.id, actorId, leaving ? undefined : 'members.manage')
+      await requireNotOwner(stores, params.id, params.userId)
 
       await stores.organizations.removeMember(params.id, params.userId)
+      await recordOrganizationAudit(stores, request, 'MEMBER_REMOVED', {
+        organizationId: params.id,
+        userId: actorId,
+        resourceType: 'user',
+        resourceId: params.userId,
+      })
 
       return { success: true }
     },
@@ -428,6 +596,14 @@ export async function registerOrganizationRoutes(
         role: invite.role,
         invitedAt: invite.createdAt,
         joinedAt: now,
+      })
+
+      await recordOrganizationAudit(stores, request, 'MEMBER_JOINED', {
+        organizationId: invite.organizationId,
+        userId,
+        resourceType: 'user',
+        resourceId: userId,
+        details: { role: invite.role },
       })
 
       reply.status(200)
