@@ -12,10 +12,8 @@ jobs:
     # The API suite runs once per storage adapter; without these the PostgreSQL
     # and object-store adapters would silently go untested.
     #
-    # MinIO is started as a step rather than a service: a service container
-    # takes no command, and this image needs `server /data`. As a service it
-    # printed its usage and exited, and a service that fails to start fails the
-    # job before the first step runs.
+    # Object storage is started as a step so that its log can say when the bucket
+    # exists; a service container would have to be polled from outside.
     services:
       postgres:
         image: postgres:16-alpine
@@ -57,38 +55,25 @@ jobs:
 
       - run: pnpm install --frozen-lockfile
 
-      - name: Start MinIO
+      - name: Start object storage
         run: |
-          docker run -d --name minio -p 9100:9000 \
-            -e MINIO_ROOT_USER=clinote \
-            -e MINIO_ROOT_PASSWORD=clinote-secret \
-            minio/minio:latest server /data
+          docker run -d --name s3 -p 9100:8333 \
+            -e AWS_ACCESS_KEY_ID=clinote \
+            -e AWS_SECRET_ACCESS_KEY=clinote-secret \
+            -e S3_BUCKET=clinote-backups \
+            chrislusf/seaweedfs:4.59
 
-          # Readiness is checked from the runner, which has curl; the server
-          # image is not required to.
-          for _ in $(seq 1 30); do
-            if curl -fsS http://127.0.0.1:9100/minio/health/live; then
-              echo "MinIO is ready"
+          # The log line, because the port answers before the bucket exists.
+          for _ in $(seq 1 60); do
+            if docker logs s3 2>&1 | grep -q 'created bucket clinote-backups'; then
               exit 0
             fi
             sleep 1
           done
 
-          echo "MinIO did not become ready" >&2
-          docker logs minio >&2
+          echo "Object storage did not become ready" >&2
+          docker logs s3 >&2
           exit 1
-
-      - name: Create the backup bucket
-        run: |
-          # The image's entrypoint is mc itself, so a shell has to be asked for
-          # explicitly — otherwise `/bin/sh` arrives as an argument to mc and it
-          # rejects it as an unknown command. Two `docker run`s cannot replace
-          # the shell here: the alias mc writes in the first would be gone with
-          # the container before the second could use it.
-          docker run --rm --network host --entrypoint /bin/sh minio/mc:latest -c "
-            mc alias set ci http://127.0.0.1:9100 clinote clinote-secret &&
-            mc mb --ignore-existing ci/clinote-backups
-          "
 
       - name: Typecheck
         run: pnpm typecheck
@@ -117,8 +102,8 @@ jobs:
         run: pnpm audit --prod --audit-level high
         continue-on-error: true
 
-  # The built bundle in a real browser. The API runs on its in-memory adapters,
-  # so this needs no services; the backup spec skips without object storage.
+  # The built bundle in a real browser. The API runs on its in-memory adapters;
+  # only object storage is real, because devices upload to it directly.
   e2e:
     runs-on: ubuntu-latest
     steps:
@@ -130,7 +115,29 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm --filter @clinote/e2e exec playwright install --with-deps chromium
+      - name: Start object storage
+        run: |
+          docker run -d --name s3 -p 9100:8333 \
+            -e AWS_ACCESS_KEY_ID=clinote \
+            -e AWS_SECRET_ACCESS_KEY=clinote-secret \
+            -e S3_BUCKET=clinote-backups \
+            chrislusf/seaweedfs:4.59
+
+          # The log line, because the port answers before the bucket exists.
+          for _ in $(seq 1 60); do
+            if docker logs s3 2>&1 | grep -q 'created bucket clinote-backups'; then
+              exit 0
+            fi
+            sleep 1
+          done
+
+          echo "Object storage did not become ready" >&2
+          docker logs s3 >&2
+          exit 1
+
       - run: pnpm --filter @clinote/e2e test
+        env:
+          E2E_S3_ENDPOINT: http://localhost:9100
       - uses: actions/upload-artifact@v4
         if: failure()
         with:

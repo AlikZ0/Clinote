@@ -24,7 +24,7 @@ the app.
 
 ## 2. Environments
 
-`local` (docker compose: postgres, minio, mailpit) → `staging` (real providers,
+`local` (docker compose: postgres, seaweedfs, mailpit) → `staging` (real providers,
 test billing mode) → `production`.
 
 Phase 8 ships the PostgreSQL half of that: `docker-compose.yml` runs Postgres 16
@@ -32,7 +32,7 @@ on host port **5433** — deliberately not 5432, so it cannot collide with anoth
 database already running on a developer's machine.
 
 ```bash
-pnpm db:up        # PostgreSQL :5433, MinIO :9100 (console :9101), Mailpit :1125 (UI :8125)
+pnpm db:up        # PostgreSQL :5433, S3 storage :9100, Mailpit :1125 (UI :8125)
 pnpm db:migrate   # apply migrations and seed the plan catalog
 pnpm worker       # reminder delivery and backup retention
 pnpm db:down      # stop them
@@ -41,7 +41,7 @@ pnpm db:down      # stop them
 Mailpit catches every outgoing message in development, so email templates can be
 read without sending anything anywhere.
 
-MinIO stands in for the production object store; the bucket `clinote-backups`
+SeaweedFS stands in for the production object store; the bucket `clinote-backups`
 is created on first start and is private. Both ports are deliberately
 non-default so they cannot collide with something already running.
 

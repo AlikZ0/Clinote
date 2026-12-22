@@ -15,7 +15,7 @@ const PASSPHRASE = 'a passphrase for backups'
  * Cloud backup needs somewhere to upload to.
  *
  * The device PUTs the archive straight to object storage, so a stand-in that
- * hands out unusable URLs would test nothing. `pnpm db:up` provides MinIO, and
+ * hands out unusable URLs would test nothing. `pnpm db:up` provides one, and
  * so does CI; without it this one test steps aside and says why.
  */
 test.skip(

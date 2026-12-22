@@ -39,6 +39,20 @@ function newKey(): string {
   return key
 }
 
+// Needs no service: signing happens locally.
+describe('presigned uploads', () => {
+  it('do not promise a checksum of bytes this process never saw', async () => {
+    const { url } = await createS3ObjectStore({
+      endpoint: 'http://127.0.0.1:1',
+      region: 'us-east-1',
+      bucket: 'bucket',
+      accessKeyId: 'id',
+      secretAccessKey: 'secret',
+    }).createUploadUrl('backups/a', { sizeBytes: 5 })
+    expect(url.toLowerCase()).not.toContain('checksum')
+  })
+})
+
 describe.skipIf(!runs)('S3-compatible object store', () => {
   it('uploads through a presigned URL and reports what landed', async () => {
     const key = newKey()
