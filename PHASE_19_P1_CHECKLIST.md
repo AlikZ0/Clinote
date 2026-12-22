@@ -1,5 +1,9 @@
 # Phase 19 P1: Admin UI & Real Metrics - Pre-Start Checklist
 
+> **History.** Kept for context. The admin UI, metrics and audit log planned here
+> exist now, in Vue. For the current state see [`docs/roadmap.md`](docs/roadmap.md)
+> and [`CLAUDE.md`](CLAUDE.md).
+
 **Status**: Ready for Phase 19 P1 implementation  
 **Prerequisite**: Phase 19 P0 migration service deployed and tested
 

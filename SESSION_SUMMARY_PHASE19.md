@@ -1,5 +1,9 @@
 # Session Summary: Phase 19 P0 - User to Organization Migration
 
+> **History.** Kept for context. The admin UI, metrics and audit log planned here
+> exist now, in Vue. For the current state see [`docs/roadmap.md`](docs/roadmap.md)
+> and [`CLAUDE.md`](CLAUDE.md).
+
 **Date**: 2026-09-04  
 **Status**: ✅ **COMPLETE - READY FOR TESTING**  
 **Next Session**: Phase 19 P1 (Admin UI & Real Metrics)

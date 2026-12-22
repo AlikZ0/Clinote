@@ -1,5 +1,9 @@
 # Clinote Multi-Tenant Architecture Index
 
+> **History.** Kept for context. The admin UI, metrics and audit log planned here
+> exist now, in Vue. For the current state see [`docs/roadmap.md`](docs/roadmap.md)
+> and [`CLAUDE.md`](CLAUDE.md).
+
 **Status**: Phase 18 P0 ✅ + Phase 19 P0 ✅  
 **Last Updated**: 2026-09-04
 

@@ -23,6 +23,7 @@ packages/
   crypto/     Web Crypto envelope encryption, key hierarchy
   backup/     Archive format, checksums, validation
   shared/     Ids, hybrid logical clock, error taxonomy, Result
+deploy/       Dockerfiles, nginx and a production compose file
 docs/         Architecture and specifications (start at docs/README.md)
 ```
 
@@ -38,14 +39,15 @@ TypeScript 7.
 
 ```bash
 pnpm install
+cp apps/api/.env.example apps/api/.env
 pnpm db:up        # PostgreSQL on :5433 and MinIO on :9100 (docker compose)
 pnpm db:migrate   # schema + seed plan catalog
 pnpm dev          # web on :3000, api on :3001
 ```
 
-The API defaults to an in-memory store so it runs with no database at all; set
-`STORAGE_DRIVER=postgres` and `DATABASE_URL` (see `apps/api/.env.example`) to
-use the real one. It refuses to start with the in-memory store in production.
+Without `apps/api/.env` the API uses an in-memory store, so `pnpm install && pnpm
+dev` is enough to look around; everything is lost on restart. The example file
+points it at the databases `pnpm db:up` starts. It refuses to start with the in-memory store in production.
 
 Individually:
 
@@ -83,5 +85,11 @@ CI always sets it, so the adapter is never left untested there.
 
 ## Status
 
-Phase 0 (architecture) and Phase 1 (monorepo + tooling) are complete. The phase
-plan and its exit criteria live in [`docs/roadmap.md`](docs/roadmap.md).
+Phases 0–15 are complete: the local core, accounts, encrypted sync and backup,
+notifications, billing flow, teams and security hardening. Organizations and
+deployment files are in place. Not there yet: a real payment processor, a first
+production deployment and testing on physical phones. What is open, and why,
+lives in [`docs/roadmap.md`](docs/roadmap.md).
+
+[`CLAUDE.md`](CLAUDE.md) is the short tour of the code for whoever, or whatever,
+works on it next.
