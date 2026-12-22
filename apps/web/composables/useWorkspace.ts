@@ -167,7 +167,7 @@ export function useWorkspace() {
     }
   }
 
-  async function create(name: string): Promise<WorkspaceSummary | null> {
+  async function create(name: string, organizationId?: string): Promise<WorkspaceSummary | null> {
     return run(async () => {
       const identity = await encryption.ensureIdentity()
       if (!identity) {
@@ -190,6 +190,7 @@ export function useWorkspace() {
         body: {
           id: workspaceId,
           name,
+          organizationId,
           sealedKey: await sealKeyForMember({
             workspaceId,
             workspaceKey: key,

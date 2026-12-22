@@ -6,6 +6,7 @@
  * retention runs here because a backup must expire whether or not anyone opens
  * the app.
  */
+import { setTimeout as sleep } from 'node:timers/promises'
 import { loadEnv } from './env'
 import {
   createEmailSender,
@@ -25,9 +26,12 @@ const email = createEmailSender(env)
 const push = createPushSender(env)
 
 let running = true
+/** Cuts the wait between ticks short: orchestrators kill after about ten seconds. */
+const stopping = new AbortController()
 for (const signal of ['SIGINT', 'SIGTERM'] as const) {
   process.on(signal, () => {
     running = false
+    stopping.abort()
   })
 }
 
@@ -55,7 +59,7 @@ while (running) {
     console.error('worker tick failed:', error instanceof Error ? error.message : error)
   }
 
-  await new Promise((resolve) => setTimeout(resolve, TICK_MS))
+  await sleep(TICK_MS, undefined, { signal: stopping.signal }).catch(() => undefined)
 }
 
 await storage.close()

@@ -10,6 +10,7 @@ import type {
   AuditAction,
   NotificationChannel,
   NotificationPreferences,
+  OrganizationAuditAction,
   Plan,
   Platform,
   ReminderKind,
@@ -468,6 +469,30 @@ export interface OrganizationInviteRecord {
   createdAt: string
 }
 
+export interface OrganizationAuditRecord {
+  id: string
+  organizationId: string
+  userId: string | null
+  action: OrganizationAuditAction
+  resourceType: string | null
+  resourceId: string | null
+  /** Roles and field names. Never a value somebody typed. */
+  details: Record<string, unknown> | null
+  ip: string | null
+  userAgent: string | null
+  createdAt: string
+}
+
+export type NewOrganizationAuditEvent = Omit<OrganizationAuditRecord, 'id' | 'createdAt'>
+
+export interface OrganizationUsage {
+  workspaces: number
+  /** Registered devices of the people working in the organization's workspaces. */
+  devices: number
+  /** Encrypted sync data held for those workspaces. */
+  storageBytes: number
+}
+
 export interface OrganizationStore {
   create(org: OrganizationRecord): Promise<OrganizationRecord>
   findById(id: string): Promise<OrganizationRecord | null>
@@ -489,6 +514,17 @@ export interface OrganizationStore {
   listPendingInvites(organizationId: string): Promise<OrganizationInviteRecord[]>
   markInviteAccepted(id: string, acceptedAt: string): Promise<void>
   deleteInvite(id: string): Promise<void>
+
+  listWorkspaces(organizationId: string): Promise<WorkspaceRecord[]>
+  /** Aggregates only: sizes and counts, never a payload. */
+  usage(organizationId: string): Promise<OrganizationUsage>
+
+  /** Append-only, like the workspace log. */
+  appendAudit(event: NewOrganizationAuditEvent): Promise<void>
+  listAudit(
+    organizationId: string,
+    options: { before?: string; limit: number },
+  ): Promise<OrganizationAuditRecord[]>
 }
 
 export interface Stores {

@@ -119,6 +119,28 @@ export function backupEmail(
   }
 }
 
+/**
+ * The link carries a single-use token, so this message is the one place it may
+ * appear: never a log line, never a response body.
+ */
+export function passwordResetEmail(to: string, link: string, ttlMinutes: number): EmailMessage {
+  return {
+    to,
+    subject: 'Reset your Clinote password',
+    text: [
+      'Somebody asked to reset the password of your Clinote account.',
+      '',
+      'Open this link to choose a new one:',
+      link,
+      '',
+      `It works once and expires in ${ttlMinutes} minutes.`,
+      'If this was not you, ignore this message: your password has not changed.',
+      '',
+      'This does not change your encryption passphrase, which Clinote cannot reset.',
+    ].join('\n'),
+  }
+}
+
 export function securityEmail(to: string, event: string, at: string): EmailMessage {
   return {
     to,

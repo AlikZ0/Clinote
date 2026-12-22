@@ -49,6 +49,7 @@ import type {
   UserStore,
   OrganizationRecord,
   OrganizationMemberRecord,
+  OrganizationAuditRecord,
   OrganizationInviteRecord,
   OrganizationStore,
 } from './ports'
@@ -589,7 +590,9 @@ export function createMemoryStores(): Stores {
 
     async listForWorkspace(workspaceId, { before, limit }) {
       return auditEvents
-        .filter((row) => row.workspaceId === workspaceId && (!before || row.id < before))
+        .filter(
+          (row) => row.workspaceId === workspaceId && (!before || Number(row.id) < Number(before)),
+        )
         .slice(-limit)
         .reverse()
         .map((row) => ({ ...row }))
@@ -608,6 +611,7 @@ export function createMemoryStores(): Stores {
   const organizations = new Map<string, OrganizationRecord>()
   const orgMembers = new Map<string, OrganizationMemberRecord>()
   const orgInvites = new Map<string, OrganizationInviteRecord>()
+  const orgAudit: OrganizationAuditRecord[] = []
   const orgMemberKey = (orgId: string, userId: string) => `${orgId}:${userId}`
 
   const organizationStore: OrganizationStore = {
@@ -649,7 +653,11 @@ export function createMemoryStores(): Stores {
     async update(id, patch) {
       const current = organizations.get(id)
       if (!current) throw new Error(`Unknown organization: ${id}`)
-      const next = { ...current, ...patch }
+      // An absent field means "leave it", also when it is spelled `undefined`.
+      const changes = Object.fromEntries(
+        Object.entries(patch).filter(([, value]) => value !== undefined),
+      )
+      const next = { ...current, ...changes, updatedAt: new Date().toISOString() }
       organizations.set(id, next)
       return { ...next }
     },
@@ -709,6 +717,51 @@ export function createMemoryStores(): Stores {
 
     async deleteInvite(id) {
       orgInvites.delete(id)
+    },
+
+    async listWorkspaces(organizationId) {
+      return [...workspaces.values()]
+        .filter((row) => row.organizationId === organizationId && !row.deletedAt)
+        .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
+        .map((row) => ({ ...row }))
+    },
+
+    async usage(organizationId) {
+      const owned = new Set(
+        [...workspaces.values()]
+          .filter((row) => row.organizationId === organizationId && !row.deletedAt)
+          .map((row) => row.id),
+      )
+      const people = new Set(
+        [...members.values()].filter((row) => owned.has(row.workspaceId)).map((row) => row.userId),
+      )
+      return {
+        workspaces: owned.size,
+        devices: [...devices.values()].filter((row) => people.has(row.userId) && !row.revokedAt)
+          .length,
+        storageBytes: envelopes
+          .filter((row) => row.workspaceId !== null && owned.has(row.workspaceId))
+          .reduce((sum, row) => sum + Buffer.byteLength(row.payload, 'base64'), 0),
+      }
+    },
+
+    async appendAudit(event) {
+      orgAudit.push({
+        ...event,
+        id: String(orgAudit.length + 1),
+        createdAt: new Date().toISOString(),
+      })
+    },
+
+    async listAudit(organizationId, { before, limit }) {
+      return orgAudit
+        .filter(
+          (row) =>
+            row.organizationId === organizationId && (!before || Number(row.id) < Number(before)),
+        )
+        .slice(-limit)
+        .reverse()
+        .map((row) => ({ ...row }))
     },
   }
 

@@ -1,5 +1,6 @@
 node_modules/
-dist/
+# No slash: `nuxt generate` leaves apps/web/dist as a symlink.
+dist
 .output/
 .nuxt/
 .nitro/

@@ -79,6 +79,12 @@ export const createWorkspaceRequestSchema = z.object({
   name: z.string().trim().min(1).max(120),
 })
 
+/**
+ * Which organization a new workspace belongs to. Only needed by somebody in
+ * several: with exactly one there is nothing to choose.
+ */
+export const workspaceOrganizationSchema = z.object({ organizationId: z.uuid().optional() })
+
 export const inviteMemberRequestSchema = z.object({
   email: z.email().max(254).toLowerCase(),
   role: workspaceRoleSchema.exclude(['owner']),

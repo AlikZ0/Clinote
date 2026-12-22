@@ -7,6 +7,16 @@
 import { randomBytes } from 'node:crypto'
 import { z } from 'zod'
 
+/**
+ * Unset has to stay `undefined`, not become `false`: the defaults below are
+ * applied with `??`, and collapsing the two here meant a production deployment
+ * that did not mention COOKIE_SECURE sent its refresh cookie without `Secure`.
+ */
+const optionalFlag = z
+  .enum(['true', 'false'])
+  .optional()
+  .transform((value) => (value === undefined ? undefined : value === 'true'))
+
 const envSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   PORT: z.coerce.number().int().positive().default(3001),
@@ -22,10 +32,7 @@ const envSchema = z.object({
   /** Apply pending migrations on boot. Off in production: migrations are a
    *  deployment step that must finish before the new version serves traffic
    *  (docs/deployment.md §4). */
-  DATABASE_MIGRATE_ON_BOOT: z
-    .enum(['true', 'false'])
-    .optional()
-    .transform((value) => value === 'true'),
+  DATABASE_MIGRATE_ON_BOOT: optionalFlag,
 
   OBJECT_STORE_DRIVER: z.enum(['memory', 's3']).default('memory'),
   S3_ENDPOINT: z.string().url().optional(),
@@ -50,8 +57,12 @@ const envSchema = z.object({
   SMTP_PASSWORD: z.string().optional(),
   EMAIL_FROM: z.string().default('Clinote <no-reply@clinote.app>'),
 
-  /** manual: development only, takes no money. */
-  BILLING_PROVIDER: z.enum(['manual']).default('manual'),
+  /**
+   * manual: development only, takes no money.
+   * none: nothing can be bought. The honest setting for a deployment without a
+   * payment processor, and currently the only one production accepts.
+   */
+  BILLING_PROVIDER: z.enum(['manual', 'none']).default('manual'),
   BILLING_WEBHOOK_SECRET: z.string().min(16).optional(),
 
   /** Signs access tokens. Required in production; generated per boot otherwise. */
@@ -72,10 +83,7 @@ const envSchema = z.object({
   TRUST_PROXY: z.coerce.number().int().min(0).max(10).default(0),
 
   /** Set false only for local HTTP development. */
-  COOKIE_SECURE: z
-    .enum(['true', 'false'])
-    .optional()
-    .transform((value) => value === 'true'),
+  COOKIE_SECURE: optionalFlag,
 })
 
 export type Env = Omit<

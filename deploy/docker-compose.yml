@@ -1,0 +1,60 @@
+# One-machine deployment. PostgreSQL, object storage and SMTP are external:
+# they hold what must survive this machine (docs/deployment.md §6).
+#
+#   cp deploy/.env.example deploy/.env   # and fill it in
+#   docker compose -f deploy/docker-compose.yml up -d --build
+#
+# Port 8080 speaks plain HTTP. Put a TLS proxy in front of it: the refresh
+# cookie is Secure and the service worker needs HTTPS.
+x-api: &api
+  image: clinote-api
+  build:
+    context: ..
+    dockerfile: deploy/api.Dockerfile
+  env_file: .env
+
+services:
+  # Finishes before anything serves traffic (docs/deployment.md §4).
+  migrate:
+    <<: *api
+    command: ['node', 'dist/migrate.js']
+    restart: 'no'
+
+  api:
+    <<: *api
+    restart: unless-stopped
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:3001/health/ready').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"
+      interval: 15s
+      timeout: 5s
+      retries: 5
+
+  # Exactly one: two would deliver every reminder twice.
+  worker:
+    <<: *api
+    command: ['node', 'dist/worker.js']
+    restart: unless-stopped
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+  web:
+    image: clinote-web
+    build:
+      context: ..
+      dockerfile: deploy/web.Dockerfile
+      args:
+        NUXT_PUBLIC_STORAGE_ORIGIN: ${S3_ENDPOINT:-}
+    restart: unless-stopped
+    ports:
+      - '8080:80'
+    depends_on:
+      api:
+        condition: service_healthy

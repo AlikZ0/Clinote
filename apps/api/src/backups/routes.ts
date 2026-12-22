@@ -12,6 +12,8 @@ import { AppError } from '@clinote/shared'
 import { z } from 'zod'
 import type { Env } from '../env'
 import { resolveEntitlement } from '../entitlements'
+import { DEFAULT_NOTIFICATION_PREFERENCES } from '@clinote/types'
+import { backupEmail, type EmailSender } from '../notifications/senders'
 import { createRequireAuth, requireAuthContext } from '../plugins/authenticate'
 import type { BackupRecord, Stores } from '../storage'
 import type { ObjectStore } from '../storage/objects'
@@ -34,7 +36,7 @@ const completeSchema = z.object({ checksum: z.string().regex(/^[0-9a-f]{64}$/) }
 
 export async function registerBackupRoutes(
   app: FastifyInstance,
-  options: { env: Env; stores: Stores; objects: ObjectStore },
+  options: { env: Env; stores: Stores; objects: ObjectStore; email?: EmailSender },
 ): Promise<void> {
   const requireAuth = createRequireAuth(options.env.JWT_SECRET)
   const { stores, objects } = options
@@ -184,6 +186,7 @@ export async function registerBackupRoutes(
       errorCode: null,
     })
     await stores.storageUsage.recalculate(userId)
+    void notify(completed, 'completed')
 
     return toPublic(completed)
   })
@@ -228,6 +231,44 @@ export async function registerBackupRoutes(
   async function fail(backup: BackupRecord, errorCode: string): Promise<void> {
     await stores.backups.update(backup.id, { backupStatus: 'failed', errorCode })
     await objects.delete(backup.objectKey).catch(() => undefined)
+    void notify({ ...backup, errorCode }, 'failed')
+  }
+
+  /**
+   * Tells the person how it went, if they asked to be told.
+   *
+   * Runs after the response and never throws: a bounced message is not a failed
+   * backup (product spec §77), which is why it has a status of its own.
+   */
+  async function notify(backup: BackupRecord, outcome: 'completed' | 'failed'): Promise<void> {
+    try {
+      const preferences =
+        (await stores.notificationPreferences.find(backup.userId)) ??
+        DEFAULT_NOTIFICATION_PREFERENCES
+      const user = await stores.users.findById(backup.userId)
+      const sender = options.email
+
+      if (!sender || !user || !preferences.backup[outcome].email) {
+        await stores.backups.update(backup.id, { emailStatus: 'skipped' })
+        return
+      }
+
+      const sent = await sender
+        .send(
+          backupEmail(user.email, outcome, {
+            sizeBytes: backup.sizeBytes,
+            errorCode: backup.errorCode ?? undefined,
+            at: new Date().toISOString(),
+          }),
+        )
+        .then(
+          () => true,
+          () => false,
+        )
+      await stores.backups.update(backup.id, { emailStatus: sent ? 'sent' : 'failed' })
+    } catch {
+      app.log.warn({ code: 'backup_mail_failed' }, 'backup mail status was not recorded')
+    }
   }
 
   function toPublic(backup: BackupRecord) {

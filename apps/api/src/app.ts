@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import Fastify, { type FastifyInstance } from 'fastify'
 import cookie from '@fastify/cookie'
 import cors from '@fastify/cors'
@@ -54,8 +55,8 @@ export async function buildApp({
   const stores = backend.stores
   const objectStore = objects ?? createObjectStore(env)
   const billingProvider = billing ?? createBillingProvider(env)
-  // Invitations are the only mail the API itself sends; reminders belong to the
-  // worker, which has its own sender and its own schedule.
+  // Mail that answers a request: invitations, password resets, backup results.
+  // Reminders belong to the worker, which has its own sender and schedule.
   const emailSender = email ?? createEmailSender(env)
   const app = Fastify({
     logger: {
@@ -63,6 +64,9 @@ export async function buildApp({
       redact: { paths: redactPaths, censor: '[redacted]' },
       ...(logDestination ? { stream: logDestination } : {}),
     },
+    // Ours, never the caller's: an id taken from a header could be used to write
+    // into the log or to impersonate another request in it.
+    genReqId: () => randomUUID(),
     // Backups never travel through the JSON API (docs/backup.md §4), so a small
     // body limit is correct and protects the process from memory pressure.
     bodyLimit: 1_048_576,
@@ -72,6 +76,12 @@ export async function buildApp({
     // client pick its own `X-Forwarded-For` (see TRUST_PROXY in env.ts).
     trustProxy:
       env.TRUST_PROXY === 0 ? false : (_address: string, hop: number) => hop < env.TRUST_PROXY,
+  })
+
+  // Lets a person quote the failing request and an operator find it in the log
+  // (docs/deployment.md §7).
+  app.addHook('onRequest', async (request, reply) => {
+    reply.header('x-request-id', request.id)
   })
 
   registerSecurityHeaders(app, { production: env.NODE_ENV === 'production' })
@@ -98,6 +108,7 @@ export async function buildApp({
     origin: env.webOrigins,
     // The refresh cookie only travels with credentialed requests.
     credentials: true,
+    exposedHeaders: ['x-request-id'],
     methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'],
     allowedHeaders: [
       'content-type',
@@ -180,12 +191,12 @@ export async function buildApp({
   // Owned connections are closed with the app; injected ones belong to the caller.
   if (!storage) app.addHook('onClose', () => backend.close())
 
-  await registerAuthRoutes(app, { env, stores, onPasswordResetRequested })
+  await registerAuthRoutes(app, { env, stores, email: emailSender, onPasswordResetRequested })
   await registerUserRoutes(app, { env, stores })
   await registerDeviceRoutes(app, { env, stores })
   await registerKeyRoutes(app, { env, stores })
   await registerSyncRoutes(app, { env, stores })
-  await registerBackupRoutes(app, { env, stores, objects: objectStore })
+  await registerBackupRoutes(app, { env, stores, objects: objectStore, email: emailSender })
   await registerNotificationRoutes(app, { env, stores })
   await registerWorkspaceRoutes(app, { env, stores, email: emailSender })
   await registerOrganizationRoutes(app, { env, stores, email: emailSender })

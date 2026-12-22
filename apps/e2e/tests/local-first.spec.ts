@@ -61,13 +61,13 @@ test('the data is still there after a reload, and after the tab is closed', asyn
 
 test('the app says it is offline instead of pretending otherwise', async ({ page }) => {
   await page.goto('/')
-  await expect(page.getByText('Online')).toBeVisible()
+  await expect(page.getByText('Online', { exact: true })).toBeVisible()
 
   await goOffline(page)
-  await expect(page.getByText('Offline')).toBeVisible()
+  await expect(page.getByText('Offline', { exact: true })).toBeVisible()
 
   await goOnline(page)
-  await expect(page.getByText('Online')).toBeVisible()
+  await expect(page.getByText('Online', { exact: true })).toBeVisible()
 })
 
 test('a Free account is told plainly that nothing is uploaded', async ({ page }) => {

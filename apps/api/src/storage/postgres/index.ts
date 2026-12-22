@@ -8,6 +8,7 @@ import { randomUUID } from 'node:crypto'
 import type {
   NotificationChannel,
   NotificationPreferences,
+  OrganizationAuditAction,
   Plan,
   Platform,
   ReminderKind,
@@ -1579,6 +1580,7 @@ export function createPostgresStores(sql: Sql): Stores {
       const { rows } = await sql.query<OrganizationRow>(
         `UPDATE organizations
             SET name = coalesce($2, name),
+                slug = coalesce($8, slug),
                 logo_url = coalesce($3::text, logo_url),
                 primary_color = coalesce($4::text, primary_color),
                 secondary_color = coalesce($5::text, secondary_color),
@@ -1595,6 +1597,7 @@ export function createPostgresStores(sql: Sql): Stores {
           patch.secondaryColor ?? null,
           patch.customDomain ?? null,
           patch.settings ? JSON.stringify(patch.settings) : null,
+          patch.slug ?? null,
         ],
       )
       if (!rows[0]) throw new Error(`Unknown organization: ${id}`)
@@ -1695,6 +1698,85 @@ export function createPostgresStores(sql: Sql): Stores {
 
     async deleteInvite(id) {
       await sql.query('DELETE FROM organization_invites WHERE id = $1', [id])
+    },
+
+    async listWorkspaces(organizationId) {
+      const { rows } = await sql.query<WorkspaceRow>(
+        `SELECT * FROM workspaces
+         WHERE organization_id = $1 AND deleted_at IS NULL
+         ORDER BY created_at`,
+        [organizationId],
+      )
+      return rows.map(toWorkspace)
+    },
+
+    async usage(organizationId) {
+      // `octet_length` reads the size a bytea is stored with; the payload itself
+      // is neither fetched nor decoded.
+      const { rows } = await sql.query<{
+        workspaces: number
+        devices: number
+        storage_bytes: number
+      }>(
+        `WITH owned AS (
+           SELECT id FROM workspaces WHERE organization_id = $1 AND deleted_at IS NULL
+         )
+         SELECT
+           (SELECT count(*) FROM owned) AS workspaces,
+           (SELECT count(*) FROM devices d
+             WHERE d.revoked_at IS NULL
+               AND d.user_id IN (SELECT m.user_id FROM workspace_members m
+                                 JOIN owned ON owned.id = m.workspace_id)) AS devices,
+           (SELECT coalesce(sum(octet_length(e.payload)), 0)::bigint FROM sync_envelopes e
+             JOIN owned ON owned.id = e.workspace_id) AS storage_bytes`,
+        [organizationId],
+      )
+      const row = rows[0]!
+      return {
+        workspaces: Number(row.workspaces),
+        devices: Number(row.devices),
+        storageBytes: Number(row.storage_bytes),
+      }
+    },
+
+    async appendAudit(event) {
+      await sql.query(
+        `INSERT INTO organization_audit_events
+           (organization_id, user_id, action, resource_type, resource_id, details, ip, user_agent)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+        [
+          event.organizationId,
+          event.userId,
+          event.action,
+          event.resourceType,
+          event.resourceId,
+          event.details ? JSON.stringify(event.details) : null,
+          event.ip,
+          event.userAgent,
+        ],
+      )
+    },
+
+    async listAudit(organizationId, { before, limit }) {
+      const { rows } = await sql.query<AuditRow & { details: Record<string, unknown> | null }>(
+        `SELECT * FROM organization_audit_events
+         WHERE organization_id = $1 AND ($2::bigint IS NULL OR id < $2::bigint)
+         ORDER BY id DESC
+         LIMIT $3`,
+        [organizationId, before ?? null, limit],
+      )
+      return rows.map((row) => ({
+        id: String(row.id),
+        organizationId,
+        userId: row.user_id,
+        action: row.action as OrganizationAuditAction,
+        resourceType: row.resource_type,
+        resourceId: row.resource_id,
+        details: row.details,
+        ip: row.ip,
+        userAgent: row.user_agent,
+        createdAt: row.created_at,
+      }))
     },
   }
 

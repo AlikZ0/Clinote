@@ -14,6 +14,12 @@ import {
   resetPasswordRequestSchema,
 } from '@clinote/types'
 import type { Env } from '../env'
+import {
+  passwordResetEmail,
+  securityEmail,
+  type EmailMessage,
+  type EmailSender,
+} from '../notifications/senders'
 import type { Stores } from '../storage'
 import { AuthService, type AuthResult, type SessionContext } from './service'
 import { REFRESH_COOKIE } from './tokens'
@@ -24,7 +30,8 @@ export const REFRESH_COOKIE_PATH = '/api/v1/auth'
 export interface AuthRouteOptions {
   env: Env
   stores: Stores
-  /** Phase 12 replaces this with the email job; Phase 7 only needs the hook. */
+  email?: EmailSender
+  /** Replaces the email. Tests use it to read the token. */
   onPasswordResetRequested?: (input: { userId: string; token: string }) => Promise<void> | void
 }
 
@@ -34,6 +41,29 @@ export async function registerAuthRoutes(
 ): Promise<void> {
   const { env, stores } = options
   const service = new AuthService(stores, env)
+
+  /**
+   * Sends account mail without making the request wait for it.
+   *
+   * Not awaited on purpose. Waiting would make "forgot password" measurably
+   * slower for addresses that have an account, and a mail failure would turn
+   * into a 500 for those addresses only: both answer the question the route
+   * exists to refuse. The log says that it failed, not to whom or with what.
+   */
+  function sendAccountMail(userId: string, compose: (address: string) => EmailMessage): void {
+    void (async () => {
+      const user = await stores.users.findById(userId)
+      if (user) await options.email?.send(compose(user.email))
+    })().catch(() => app.log.error({ code: 'account_mail_failed' }, 'account mail failed'))
+  }
+
+  function sendResetLink({ userId, token }: { userId: string; token: string }): void {
+    const link = new URL('/auth/reset-password', env.webOrigins[0] ?? 'http://localhost:3000')
+    link.searchParams.set('token', token)
+    sendAccountMail(userId, (address) =>
+      passwordResetEmail(address, link.toString(), env.PASSWORD_RESET_TTL_MINUTES),
+    )
+  }
 
   const strictLimit = {
     config: {
@@ -100,7 +130,7 @@ export async function registerAuthRoutes(
   app.post('/api/v1/auth/forgot-password', strictLimit, async (request, reply) => {
     const body = forgotPasswordRequestSchema.parse(request.body)
     const issued = await service.requestPasswordReset(body.email)
-    if (issued) await options.onPasswordResetRequested?.(issued)
+    if (issued) await (options.onPasswordResetRequested ?? sendResetLink)(issued)
 
     // Always the same answer: whether an address has an account is not public.
     reply.status(202)
@@ -109,7 +139,10 @@ export async function registerAuthRoutes(
 
   app.post('/api/v1/auth/reset-password', strictLimit, async (request, reply) => {
     const body = resetPasswordRequestSchema.parse(request.body)
-    await service.resetPassword(body.token, body.password)
+    const { userId } = await service.resetPassword(body.token, body.password)
+    sendAccountMail(userId, (address) =>
+      securityEmail(address, 'the password was changed', new Date().toISOString()),
+    )
     reply.clearCookie(REFRESH_COOKIE, { path: REFRESH_COOKIE_PATH })
     reply.status(204)
     return null
