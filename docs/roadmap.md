@@ -83,6 +83,9 @@ Found and fixed on the way:
   dropped a new slug in PostgreSQL; and erased unsent fields in memory.
 - **`migrate:users` without `STORAGE_DRIVER`** migrated an empty in-memory store
   and reported success. `.env` was documented and never loaded.
+- **Cloud backup could not upload to a store that verifies checksums.** The AWS
+  SDK signed the checksum of an empty body into every upload link. MinIO let it
+  pass; its replacement in development and CI, SeaweedFS, did not.
 - **Backup result emails** had templates, preferences and a status column, and no
   sender.
 - **The sync conflict tests failed about every other run**: two edits in the same

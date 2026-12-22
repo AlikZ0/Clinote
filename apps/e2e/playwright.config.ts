@@ -103,7 +103,7 @@ export default defineConfig({
         STORAGE_DRIVER: 'memory',
         /**
          * Object storage is the one dependency a stand-in cannot fake: the
-         * device uploads to it directly, so the URL has to be real. MinIO from
+         * device uploads to it directly, so the URL has to be real. The one from
          * `pnpm db:up` when it is there, and the backup spec skips when it is
          * not.
          */

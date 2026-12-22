@@ -1,5 +1,5 @@
 /**
- * S3-compatible adapter (MinIO in development, any S3 API in production).
+ * S3-compatible adapter (SeaweedFS in development, any S3 API in production).
  *
  * Buckets are private; every access is a presigned URL scoped to one object,
  * one method and a few minutes (docs/security.md §5).
@@ -21,7 +21,7 @@ export interface S3ObjectStoreOptions {
   bucket: string
   accessKeyId: string
   secretAccessKey: string
-  /** MinIO and most self-hosted gateways need path-style addressing. */
+  /** Self-hosted gateways usually need path-style addressing. */
   forcePathStyle?: boolean
   uploadTtlSeconds?: number
   downloadTtlSeconds?: number
@@ -31,6 +31,11 @@ export function createS3ObjectStore(options: S3ObjectStoreOptions): ObjectStore 
   client: S3Client
 } {
   const client = new S3Client({
+    // The device has the bytes, not this process. By default the SDK signs the
+    // CRC32 of the empty body it sees here into the URL, and a store that checks
+    // it then rejects every upload as damaged. MinIO did not. Integrity is
+    // verified by our own SHA-256 once the archive has landed.
+    requestChecksumCalculation: 'WHEN_REQUIRED',
     region: options.region,
     endpoint: options.endpoint,
     forcePathStyle: options.forcePathStyle ?? Boolean(options.endpoint),

@@ -40,7 +40,7 @@ TypeScript 7.
 ```bash
 pnpm install
 cp apps/api/.env.example apps/api/.env
-pnpm db:up        # PostgreSQL on :5433 and MinIO on :9100 (docker compose)
+pnpm db:up        # PostgreSQL on :5433 and S3 storage on :9100 (docker compose)
 pnpm db:migrate   # schema + seed plan catalog
 pnpm dev          # web on :3000, api on :3001
 ```
