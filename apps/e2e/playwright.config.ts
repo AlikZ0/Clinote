@@ -54,7 +54,9 @@ export default defineConfig({
     baseURL: WEB_URL,
     trace: 'retain-on-failure',
     screenshot: 'only-on-failure',
-    video: 'retain-on-failure',
+    // Recording needs the ffmpeg that belongs to this Playwright version, which a
+    // container with its own browser does not have.
+    video: process.env.E2E_CHROMIUM_PATH ? 'off' : 'retain-on-failure',
     // For machines that come with a browser and cannot download Playwright's.
     launchOptions: { executablePath: process.env.E2E_CHROMIUM_PATH || undefined },
   },

@@ -28,7 +28,7 @@ describe('requests', () => {
     api.setAccessToken('token-abc')
     await api.request('/users/me')
 
-    const [, init] = fetchMock.mock.calls[0]
+    const [, init] = fetchMock.mock.calls[0]!
     expect(init.headers.authorization).toBe('Bearer token-abc')
     expect(init.headers['x-clinote-device']).toBe('device-1')
     expect(init.credentials).toBe('include')
@@ -106,8 +106,8 @@ describe('token refresh', () => {
     const result = await api.request<{ user: { id: string } }>('/users/me')
 
     expect(result.user.id).toBe('u1')
-    expect(fetchMock.mock.calls[1][0]).toBe('/api/v1/auth/refresh')
-    expect(fetchMock.mock.calls[2][1].headers.authorization).toBe('Bearer fresh')
+    expect(fetchMock.mock.calls[1]![0]).toBe('/api/v1/auth/refresh')
+    expect(fetchMock.mock.calls[2]![1].headers.authorization).toBe('Bearer fresh')
   })
 
   it('gives up after one failed refresh instead of looping', async () => {

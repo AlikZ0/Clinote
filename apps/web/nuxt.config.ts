@@ -64,6 +64,9 @@ export default defineNuxtConfig({
 
   modules: ['@vite-pwa/nuxt'],
 
+  // Nuxt 4 looks in `app/` by default. This app keeps its folders at the root.
+  srcDir: '.',
+
   /**
    * Local-first means the app is a client-side application: no server is
    * required for the Free experience, and the whole bundle can be served from
@@ -178,9 +181,8 @@ export default defineNuxtConfig({
     // Clinote owns the service worker body: rendering a push notification from
     // local data is the whole reason the payload can stay content-free
     // (docs/notifications.md §2).
-    strategies: 'injectManifest',
-    srcDir: 'service-worker',
-    filename: 'sw.ts',
+    strategies: 'buildSW',
+    filename: 'sw.js',
 
     manifest: {
       name: 'Clinote',
@@ -205,7 +207,8 @@ export default defineNuxtConfig({
       ],
     },
 
-    injectManifest: {
+    buildSW: {
+      swSrc: 'service-worker/sw.ts',
       // The app shell is precached so a cold start works with no network at
       // all. No API response is ever cached: a stale entitlement or stale
       // backup metadata would be worse than an honest offline state

@@ -10,7 +10,7 @@
     "typecheck": "tsc --noEmit -p tsconfig.json"
   },
   "devDependencies": {
-    "@playwright/test": "^1.62.1",
-    "tsx": "^4.23.12"
+    "@playwright/test": "^1.66.1",
+    "tsx": "^4.23.16"
   }
 }
