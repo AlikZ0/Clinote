@@ -73,6 +73,13 @@ test('a session the server refused does not come back when the network goes', as
   await upgrade(page, 'Pro')
   await waitForServiceWorker(page)
 
+  // Let the page finish restoring its session. A refresh still in flight answers
+  // with a new cookie, which would undo the clearing below.
+  const restored = page.waitForResponse((response) => response.url().endsWith('/users/me'))
+  await page.goto('/calendar')
+  await restored
+  await expect(page.getByRole('link', { name: 'New appointment' })).toBeVisible()
+
   await page.context().clearCookies()
   const refused = page.waitForResponse((response) => response.url().includes('/auth/refresh'))
   await page.goto('/calendar')
