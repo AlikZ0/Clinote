@@ -221,6 +221,41 @@ export interface BackupStore {
   listExpired(now: string, limit: number): Promise<BackupRecord[]>
 }
 
+/**
+ * The encrypted contents of one synced file (docs/sync.md §6).
+ *
+ * `workspaceId` is null for a file in somebody's personal dataset; `userId` is
+ * null for a workspace's file, which belongs to no single member.
+ */
+export interface FileObjectRecord {
+  id: string
+  userId: string | null
+  workspaceId: string | null
+  fileId: string
+  objectKey: string
+  sizeBytes: number
+  /** Of the ciphertext. */
+  checksum: string
+  createdAt: string
+  completedAt: string | null
+}
+
+export interface FileObjectStore {
+  create(record: FileObjectRecord): Promise<void>
+  findById(id: string): Promise<FileObjectRecord | null>
+  /** The verified object for a file, if there is one. */
+  findStored(scope: SyncScope, fileId: string): Promise<FileObjectRecord | null>
+  /** Which of these files have a verified object. */
+  listStored(scope: SyncScope, fileIds: readonly string[]): Promise<string[]>
+  /** False when another upload of the same file was verified first. */
+  complete(id: string, at: string): Promise<boolean>
+  delete(id: string): Promise<void>
+  /** Every object of these files, verified or not. */
+  listForFiles(scope: SyncScope, fileIds: readonly string[]): Promise<FileObjectRecord[]>
+  /** Uploads that were started and never finished. */
+  listAbandoned(before: string, limit: number): Promise<FileObjectRecord[]>
+}
+
 export interface StorageUsage {
   userId: string
   bytesUsed: number
@@ -229,7 +264,10 @@ export interface StorageUsage {
 
 export interface StorageUsageStore {
   find(userId: string): Promise<StorageUsage>
-  /** Recomputed from the backups themselves, never incremented blindly. */
+  /**
+   * Recomputed from the objects themselves, never incremented blindly: backups,
+   * personal files, and the files of every workspace this account owns.
+   */
   recalculate(userId: string): Promise<StorageUsage>
 }
 
@@ -537,6 +575,7 @@ export interface Stores {
   keys: UserKeysStore
   sync: SyncStore
   backups: BackupStore
+  files: FileObjectStore
   storageUsage: StorageUsageStore
   reminders: ReminderScheduleStore
   notificationPreferences: NotificationPreferenceStore

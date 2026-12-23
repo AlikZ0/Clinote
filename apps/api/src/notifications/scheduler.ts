@@ -137,3 +137,26 @@ export async function deleteExpiredBackups(
 
   return { deleted }
 }
+
+/** Far longer than an upload link lives, so nothing in progress is touched. */
+const ABANDONED_AFTER_MS = 24 * 3_600_000
+
+/**
+ * Removes file uploads nobody finished: a closed tab, a lost connection. They
+ * count against the plan's storage until they are gone.
+ */
+export async function deleteAbandonedUploads(
+  deps: { stores: Stores; objects: { delete(key: string): Promise<void> } },
+  now: Date = new Date(),
+  limit = 100,
+): Promise<{ deleted: number }> {
+  const before = new Date(now.getTime() - ABANDONED_AFTER_MS).toISOString()
+  const abandoned = await deps.stores.files.listAbandoned(before, limit)
+
+  for (const upload of abandoned) {
+    await deps.objects.delete(upload.objectKey).catch(() => undefined)
+    await deps.stores.files.delete(upload.id)
+  }
+
+  return { deleted: abandoned.length }
+}

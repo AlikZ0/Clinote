@@ -20,6 +20,8 @@ export interface ExportResult {
   filename: string
   manifest: BackupManifest
   sizeBytes: number
+  /** Files left out because their contents have not reached this device. */
+  missingFiles: number
 }
 
 export class ExportService {
@@ -68,9 +70,16 @@ export class ExportService {
 
       const snapshotFiles: DatabaseSnapshot['files'] = []
       const entries: ArchiveFileEntry[] = []
+      let missingFiles = 0
 
       for (const meta of fileMetas) {
         const path = filePath(meta.clientId, meta.id, extensionOf(meta.name, meta.mimeType))
+        // Metadata syncs before contents do. Failing here made every export and
+        // backup on a second device impossible over one picture.
+        if (!(await this.core.files.hasBytes(meta.id))) {
+          if (!meta.deletedAt) missingFiles += 1
+          continue
+        }
         const original = await this.core.files.getOriginal(meta.id)
         entries.push({
           path,
@@ -104,6 +113,7 @@ export class ExportService {
         filename: options.filenamePrefix ? `${options.filenamePrefix}-${name}` : name,
         manifest,
         sizeBytes: blob.size,
+        missingFiles,
       }
     } catch (error) {
       const appError = error instanceof AppError ? error : toAppError(error)

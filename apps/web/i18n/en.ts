@@ -124,12 +124,13 @@ export const en = {
     save: 'Save work',
   },
   files: {
+    bytesElsewhere:
+      'This file was added on another device and has not arrived here yet. It appears once that device has finished syncing and this one is online.',
+    fetching: 'Downloading and decrypting…',
     title: 'Files',
     add: 'Add files',
     adding: 'Adding…',
     empty: 'Photos, x-rays and PDFs attached to this client appear here.',
-    bytesElsewhere:
-      'This file was added on another device. Its contents do not travel with sync yet; a backup made there contains it.',
     notStored: 'This file is not stored on this device.',
     cannotPreview: 'This file type cannot be previewed here.',
     deleteAction: 'Delete file',
@@ -186,6 +187,7 @@ export const en = {
       'Book appointments, see your day at a glance and get reminded before each one.',
   },
   backup: {
+    missingFiles: 'Not included, because their contents are not on this device: {count} file(s).',
     title: 'Backup',
     exportTitle: 'Export',
     exportDescription:
@@ -323,6 +325,10 @@ export const en = {
     unknownQuota: 'Unknown on this browser',
   },
   sync: {
+    filesNoSpace:
+      'No room left in the cloud for {count} file(s). They stay on this device; other devices will not see their contents.',
+    filesToReceive: 'Files being downloaded: {count}',
+    filesToSend: 'Files waiting to be sent: {count}',
     title: 'Cloud Sync',
     locked:
       'Set up or unlock encryption below to sync this device. Everything already here keeps working without it.',

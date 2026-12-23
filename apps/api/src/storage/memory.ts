@@ -11,6 +11,8 @@ import { randomUUID } from 'node:crypto'
 import type {
   BackupRecord,
   BackupStore,
+  FileObjectRecord,
+  FileObjectStore,
   BillingEventRecord,
   BillingStore,
   NotificationPreferenceStore,
@@ -35,6 +37,7 @@ import type {
   IdentityKeyRecord,
   IdentityKeyStore,
   SyncEnvelopeRecord,
+  SyncScope,
   SyncStore,
   WorkspaceInviteRecord,
   WorkspaceKeyRecord,
@@ -323,6 +326,63 @@ export function createMemoryStores(): Stores {
     },
   }
 
+  const fileObjects = new Map<string, FileObjectRecord>()
+  const fileInScope = (row: FileObjectRecord, scope: SyncScope) =>
+    scope.workspaceId ? row.workspaceId === scope.workspaceId : row.userId === scope.userId
+  const fileStore: FileObjectStore = {
+    async create(record) {
+      fileObjects.set(record.id, { ...record })
+    },
+    async findById(id) {
+      const row = fileObjects.get(id)
+      return row ? { ...row } : null
+    },
+    async findStored(scope, fileId) {
+      const row = [...fileObjects.values()].find(
+        (item) => item.fileId === fileId && item.completedAt !== null && fileInScope(item, scope),
+      )
+      return row ? { ...row } : null
+    },
+    async listStored(scope, fileIds) {
+      const wanted = new Set(fileIds)
+      return [...fileObjects.values()]
+        .filter(
+          (row) => row.completedAt !== null && wanted.has(row.fileId) && fileInScope(row, scope),
+        )
+        .map((row) => row.fileId)
+    },
+    async complete(id, at) {
+      const row = fileObjects.get(id)
+      if (!row) return false
+      const taken = [...fileObjects.values()].some(
+        (item) =>
+          item.id !== id &&
+          item.completedAt !== null &&
+          item.fileId === row.fileId &&
+          item.userId === row.userId &&
+          item.workspaceId === row.workspaceId,
+      )
+      if (taken) return false
+      row.completedAt = at
+      return true
+    },
+    async delete(id) {
+      fileObjects.delete(id)
+    },
+    async listForFiles(scope, fileIds) {
+      const wanted = new Set(fileIds)
+      return [...fileObjects.values()]
+        .filter((row) => wanted.has(row.fileId) && fileInScope(row, scope))
+        .map((row) => ({ ...row }))
+    },
+    async listAbandoned(before, limit) {
+      return [...fileObjects.values()]
+        .filter((row) => row.completedAt === null && row.createdAt < before)
+        .slice(0, limit)
+        .map((row) => ({ ...row }))
+    },
+  }
+
   const usageStore: StorageUsageStore = {
     async find(userId) {
       return usageFor(userId)
@@ -336,10 +396,15 @@ export function createMemoryStores(): Stores {
     const completed = [...backups.values()].filter(
       (backup) => backup.userId === userId && backup.backupStatus === 'completed',
     )
+    const files = [...fileObjects.values()].filter((row) =>
+      row.workspaceId
+        ? workspaces.get(row.workspaceId)?.ownerUserId === userId
+        : row.userId === userId,
+    )
     return {
       userId,
-      bytesUsed: completed.reduce((sum, backup) => sum + backup.sizeBytes, 0),
-      objects: completed.length,
+      bytesUsed: [...completed, ...files].reduce((sum, object) => sum + object.sizeBytes, 0),
+      objects: completed.length + files.length,
     }
   }
 
@@ -739,9 +804,13 @@ export function createMemoryStores(): Stores {
         workspaces: owned.size,
         devices: [...devices.values()].filter((row) => people.has(row.userId) && !row.revokedAt)
           .length,
-        storageBytes: envelopes
-          .filter((row) => row.workspaceId !== null && owned.has(row.workspaceId))
-          .reduce((sum, row) => sum + Buffer.byteLength(row.payload, 'base64'), 0),
+        storageBytes:
+          envelopes
+            .filter((row) => row.workspaceId !== null && owned.has(row.workspaceId))
+            .reduce((sum, row) => sum + Buffer.byteLength(row.payload, 'base64'), 0) +
+          [...fileObjects.values()]
+            .filter((row) => row.workspaceId !== null && owned.has(row.workspaceId))
+            .reduce((sum, row) => sum + row.sizeBytes, 0),
       }
     },
 
@@ -775,6 +844,7 @@ export function createMemoryStores(): Stores {
     keys: keysStore,
     sync: syncStore,
     backups: backupStore,
+    files: fileStore,
     storageUsage: usageStore,
     reminders: reminderStore,
     notificationPreferences: preferenceStore,

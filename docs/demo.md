@@ -33,8 +33,6 @@ The script for presenting it, in Russian, is [demo.ru.md](demo.ru.md).
   to HTTPS, but not to `http://192.168…`. A phone therefore cannot open it.
 - **The second person needs a separate browser profile**, or a private window.
   Two tabs of one browser are one device.
-- **File contents do not sync.** A colleague sees that a picture exists, not the
-  picture (sync.md §9). Show pictures on the device that has them.
 - **Payment is a stand-in** that asks for no card.
 - **Mail goes to the terminal**: invitations and password resets are printed
   there. An invitation code is also shown on the screen. Mail is in English.

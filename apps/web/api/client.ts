@@ -28,6 +28,12 @@ export interface RequestOptions {
   /** Skips the refresh-and-retry dance; used by the refresh call itself. */
   skipRefresh?: boolean
   signal?: AbortSignal
+  /**
+   * The dataset this request is about, when it must not follow the one on
+   * screen: work that outlives a workspace switch would otherwise finish in the
+   * wrong place.
+   */
+  workspaceId?: string | null
 }
 
 export class ApiClient {
@@ -105,7 +111,8 @@ export class ApiClient {
     const deviceId = this.options.deviceId?.()
     if (deviceId) headers['x-clinote-device'] = deviceId
 
-    const workspaceId = this.options.workspaceId?.()
+    const workspaceId =
+      options.workspaceId === undefined ? this.options.workspaceId?.() : options.workspaceId
     if (workspaceId) headers['x-clinote-workspace'] = workspaceId
 
     try {

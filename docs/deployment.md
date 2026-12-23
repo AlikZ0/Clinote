@@ -144,6 +144,10 @@ refresh cookie is `Secure` and service workers need HTTPS.
 | `node dist/migrate.js`       | schema and plan catalog; before each release             |
 | `node dist/migrate-users.js` | accounts to organizations (`MIGRATION_USERS_TO_ORGS.md`) |
 
+Object storage holds two prefixes. `backups/` expires through the worker.
+`files/` is live data, the pictures devices fetch from each other: a lifecycle
+rule that expires objects by age must never cover it.
+
 Object storage must accept `PUT` and `GET` from the app's origin (CORS), because
 devices talk to it directly, and `S3_ENDPOINT` must be an address a browser can
 reach. It is also baked into the web image's security policy: rebuild that image

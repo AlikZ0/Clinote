@@ -46,6 +46,11 @@ backups(
   backup_status text, email_status text,        -- separate, §77
   error_code text, created_at, completed_at, expires_at)
 
+file_objects(                                 -- contents of synced files
+  id uuid pk, user_id uuid null, workspace_id uuid null,  -- exactly one is set
+  file_id uuid, object_key text, size_bytes bigint, checksum text,
+  created_at, completed_at)                   -- no name, type or original digest
+
 storage_usage(
   user_id uuid pk fk, bytes_used bigint, objects int, updated_at)
 

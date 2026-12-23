@@ -63,8 +63,13 @@ export function useCloudBackup() {
     errorMessage.value = null
     notice.value = null
     try {
-      const record = await (await service()).create(accountKey)
-      notice.value = useI18n().t('backup.backedUp', { size: formatBytes(record.sizeBytes) })
+      // A backup should hold everything, including what was too large to fetch
+      // on its own.
+      await useFileTransfers().run({ everything: true })
+      const { record, missingFiles } = await (await service()).create(accountKey)
+      const { t } = useI18n()
+      notice.value = t('backup.backedUp', { size: formatBytes(record.sizeBytes) })
+      if (missingFiles > 0) notice.value += ` ${t('backup.missingFiles', { count: missingFiles })}`
       await refresh()
     } catch (error) {
       errorMessage.value = describeError(error)

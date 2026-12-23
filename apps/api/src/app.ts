@@ -18,6 +18,7 @@ import { registerKeyRoutes } from './users/keys'
 import { registerUserRoutes } from './users/routes'
 import { registerNotificationRoutes } from './notifications/routes'
 import { createEmailSender, type EmailSender } from './notifications'
+import { registerFileRoutes } from './sync/files'
 import { registerSyncRoutes } from './sync/routes'
 import { registerWorkspaceRoutes } from './workspaces/routes'
 import { registerOrganizationRoutes } from './organizations/routes'
@@ -196,6 +197,7 @@ export async function buildApp({
   await registerDeviceRoutes(app, { env, stores })
   await registerKeyRoutes(app, { env, stores })
   await registerSyncRoutes(app, { env, stores })
+  await registerFileRoutes(app, { env, stores, objects: objectStore })
   await registerBackupRoutes(app, { env, stores, objects: objectStore, email: emailSender })
   await registerNotificationRoutes(app, { env, stores })
   await registerWorkspaceRoutes(app, { env, stores, email: emailSender })

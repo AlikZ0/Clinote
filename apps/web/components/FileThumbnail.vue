@@ -8,13 +8,18 @@ import type { FileMeta } from '@clinote/types'
 const props = defineProps<{ file: FileMeta }>()
 const { url, set } = useObjectUrl()
 
-onMounted(async () => {
+async function load(): Promise<void> {
   try {
     const services = await useServices()
     set(await services.files.getThumbnail(props.file.id))
   } catch {
     set(null)
   }
+}
+
+onMounted(load)
+watch(useFileTransfers().arrived, (id) => {
+  if (id === props.file.id) void load()
 })
 
 const icon = computed(() => (props.file.mimeType === 'application/pdf' ? '📄' : '🖼️'))

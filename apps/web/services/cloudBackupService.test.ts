@@ -147,7 +147,7 @@ describe('creating a cloud backup', () => {
   it('uploads an encrypted archive and completes only after verification', async () => {
     await seed()
 
-    const record = await service.create(accountKey)
+    const { record } = await service.create(accountKey)
 
     expect(record.status).toBe('completed')
     expect(record.sizeBytes).toBeGreaterThan(0)
@@ -198,7 +198,7 @@ describe('creating a cloud backup', () => {
 describe('restoring', () => {
   it('brings a database back on a device that has never seen it', async () => {
     const client = await seed()
-    const record = await service.create(accountKey)
+    const { record } = await service.create(accountKey)
 
     const target = await createTestCore()
     const targetService = wire(target)
@@ -218,7 +218,7 @@ describe('restoring', () => {
 
   it('takes a safety copy of what it is about to replace', async () => {
     await seed()
-    const record = await service.create(accountKey)
+    const { record } = await service.create(accountKey)
 
     const target = await createTestCore()
     const targetService = wire(target)
@@ -232,7 +232,7 @@ describe('restoring', () => {
 
   it('refuses a damaged download before decrypting it', async () => {
     await seed()
-    const record = await service.create(accountKey)
+    const { record } = await service.create(accountKey)
 
     // Corrupt the stored object.
     const [key] = [...backend.objects.keys()]
@@ -250,7 +250,7 @@ describe('restoring', () => {
 
   it('refuses a backup that a different passphrase cannot open', async () => {
     await seed()
-    const record = await service.create(accountKey)
+    const { record } = await service.create(accountKey)
 
     const stranger = (await createKeyMaterial('a completely different passphrase')).dek
     const target = await createTestCore()
@@ -264,7 +264,7 @@ describe('restoring', () => {
 
   it('leaves the current data untouched when the download fails', async () => {
     await seed()
-    const record = await service.create(accountKey)
+    const { record } = await service.create(accountKey)
     backend.objects.clear()
 
     const target = await createTestCore()
@@ -282,7 +282,7 @@ describe('round trip', () => {
     const exports = new ExportService(core, '0.1.0')
     const plain = new Uint8Array(await (await exports.createArchive()).blob.arrayBuffer()) as Bytes
 
-    const record = await service.create(accountKey)
+    const { record } = await service.create(accountKey)
     expect(record.status).toBe('completed')
 
     // The stored object is the encrypted form of the same archive format.

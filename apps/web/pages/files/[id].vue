@@ -22,28 +22,62 @@ const { url, set } = useObjectUrl()
 const isImage = computed(() => file.value?.mimeType.startsWith('image/') ?? false)
 const isPdf = computed(() => file.value?.mimeType === 'application/pdf')
 
+const transfers = useFileTransfers()
+const sync = useSync()
+const fetching = ref(false)
+
+/** False when the contents are not on this device. */
+async function show(): Promise<boolean> {
+  try {
+    const services = await useServices()
+    const original = await services.files.getOriginal(fileId.value)
+    // The frame gets a PDF or nothing: an imported archive chooses the type its
+    // blobs claim, and this frame shares our origin.
+    set(isPdf.value ? new Blob([original], { type: 'application/pdf' }) : original)
+    missing.value = false
+    return true
+  } catch (error) {
+    if (!(error instanceof AppError && error.code === 'not_found')) throw error
+    missing.value = true
+    return false
+  }
+}
+
+/** Metadata syncs before contents do, so on a second device this is expected. */
+async function fetchContents(): Promise<void> {
+  if (fetching.value) return
+  fetching.value = true
+  try {
+    if (await transfers.fetchNow(fileId.value)) await show()
+  } catch (error) {
+    errorMessage.value = describeError(error)
+  } finally {
+    fetching.value = false
+  }
+}
+
 onMounted(async () => {
   try {
     const services = await useServices()
     file.value = await services.files.get(fileId.value)
-    if (!file.value) return
-    try {
-      const original = await services.files.getOriginal(fileId.value)
-      // The frame gets a PDF or nothing: an imported archive chooses the type its
-      // blobs claim, and this frame shares our origin.
-      set(isPdf.value ? new Blob([original], { type: 'application/pdf' }) : original)
-    } catch (error) {
-      // Metadata syncs before the bytes do (docs/sync.md §9), so on a second
-      // device this is expected, and is not a file type we cannot show.
-      if (!(error instanceof AppError && error.code === 'not_found')) throw error
-      missing.value = true
-    }
+    if (file.value && !(await show())) await fetchContents()
   } catch (error) {
     errorMessage.value = describeError(error)
   } finally {
     loading.value = false
   }
 })
+
+// The page mounts before the session is restored, and before a device that is
+// still uploading has finished.
+watch(
+  () => [sync.ready(), transfers.arrived.value === fileId.value] as const,
+  async ([ready, arrived]) => {
+    if (!missing.value) return
+    if (arrived) await show()
+    else if (ready) await fetchContents()
+  },
+)
 
 async function removeFile(): Promise<void> {
   if (!file.value) return
@@ -73,6 +107,7 @@ async function removeFile(): Promise<void> {
       <div class="viewer">
         <img v-if="isImage && url" :src="url" :alt="file.name" />
         <iframe v-else-if="isPdf && url" :src="url" :title="file.name" />
+        <p v-else-if="fetching" class="hint">{{ t('files.fetching') }}</p>
         <p v-else-if="missing" class="hint">{{ t('files.bytesElsewhere') }}</p>
         <p v-else-if="!loading" class="hint">{{ t('files.cannotPreview') }}</p>
       </div>

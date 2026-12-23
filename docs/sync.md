@@ -114,10 +114,29 @@ CRDT later does not require changing user-visible behaviour.
 
 ## 6. Files
 
-Blobs do not travel in sync envelopes. A `file` envelope carries metadata plus a
-content hash; the bytes are uploaded as a separate encrypted object and fetched
-lazily by the receiving device. Content is addressed by hash, so the same file
-attached twice uploads once and can never conflict.
+Blobs do not travel in sync envelopes. A `file` envelope carries metadata,
+including the SHA-256 of the original; the bytes are one encrypted object, moved
+after each sync by `apps/web/services/fileTransferService.ts`.
+
+- **Encryption.** The same key as the envelopes: the account's, or the
+  workspace's. The server is told the ciphertext's size and digest, and never the
+  digest of the original, which would let it recognise a known picture.
+- **Sending.** `upload` returns a presigned URL, the device sends the bytes
+  straight to storage, and `complete` makes the server verify what landed.
+  Contents never change under one file id, so a stored object is never replaced,
+  and of two devices uploading the same file one wins and both succeed.
+- **Receiving.** Files up to 10 MB are fetched by themselves, newest first, so
+  that they open with no network. Larger ones are fetched when opened, and so is
+  everything when the browser asks to save data. After decryption the bytes must
+  match the digest in the record, or they are discarded.
+- **Deleting.** Once a file is deleted on any device its object is removed.
+- **State.** What this device has settled is kept in `syncState` under
+  `file:<id>`. Files from before this existed have no entry and are uploaded.
+- **Storage.** The bytes count against the plan of the account, or of the
+  workspace's owner, together with cloud backups. A file that does not fit stays
+  on its device, and the sync card says so.
+- **Missing contents.** An export or a backup made where some contents have not
+  arrived leaves those files out and says how many.
 
 ## 7. Sync status (§70)
 
@@ -145,7 +164,7 @@ manage devices".
 | Passphrase, unlock, sync state                                      | `composables/useEncryption.ts`, `composables/useSync.ts` |
 | Conflict surface                                                    | `pages/conflicts.vue`                                    |
 
-Two notes on scope:
+A note on scope:
 
 **Key management moved earlier.** The roadmap put it in Phase 11, but a payload
 must be ciphertext the moment sync exists — shipping sync first would have meant
@@ -153,11 +172,6 @@ sending plaintext client data to the server, which invariant I3 forbids. Phase 9
 therefore includes the passphrase → KEK → wrapped DEK path and the endpoints
 that store the wrapped keys. Phase 11 keeps backup encryption, the recovery key,
 rotation and device-enrollment UX.
-
-**File bytes do not sync yet.** A `file` envelope carries metadata; the bytes
-are a separate encrypted object (§6) and arrive with Phase 10's upload
-protocol. Until then a file that syncs to a second device shows as "not stored
-on this device", which the viewer already says.
 
 ## 10. Workspace streams (Phase 14)
 

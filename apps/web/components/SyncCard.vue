@@ -14,6 +14,7 @@ const { isAuthenticated } = useAuth()
 const { t } = useI18n()
 const encryption = useEncryption()
 const sync = useSync()
+const files = useFileTransfers()
 const workspace = useWorkspace()
 
 /**
@@ -73,6 +74,15 @@ function capitalize(value: string): string {
           {{ sync.lastSyncAt.value ? formatDateTime(sync.lastSyncAt.value) : t('common.never') }}
         </dd>
       </dl>
+      <p v-if="files.outOfSpace.value > 0" class="hint warn">
+        {{ t('sync.filesNoSpace', { count: files.outOfSpace.value }) }}
+      </p>
+      <p v-else-if="files.toSend.value > 0" class="hint">
+        {{ t('sync.filesToSend', { count: files.toSend.value }) }}
+      </p>
+      <p v-if="files.toReceive.value > 0" class="hint">
+        {{ t('sync.filesToReceive', { count: files.toReceive.value }) }}
+      </p>
       <div class="row wrap">
         <button type="button" class="button" :disabled="sync.running.value" @click="sync.syncNow()">
           {{ sync.running.value ? t('sync.syncing') : t('sync.syncNow') }}

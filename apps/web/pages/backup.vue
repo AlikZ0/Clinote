@@ -32,10 +32,14 @@ async function runExport(): Promise<void> {
   exportError.value = null
   exportedName.value = null
   try {
+    await useFileTransfers().run({ everything: true })
     const services = await useServices()
     const result = await services.exports.createArchive()
     downloadBlob(result.blob, result.filename)
     exportedName.value = `${result.filename} · ${formatBytes(result.sizeBytes)}`
+    if (result.missingFiles > 0) {
+      exportedName.value += ` ${t('backup.missingFiles', { count: result.missingFiles })}`
+    }
     await refreshLastExport()
   } catch (error) {
     exportError.value = describeError(error)

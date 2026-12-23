@@ -94,9 +94,11 @@ export function useSync() {
       conflicts.value = await new ConflictService(core).count()
       status.value = conflicts.value > 0 ? 'conflict' : 'synced'
       lastSyncAt.value = new Date().toISOString()
+      // On its own: files can take minutes, and records must not wait for them.
+      void useFileTransfers().run()
 
       if (outcome.conflicts > 0) {
-        errorMessage.value = `${outcome.conflicts} change(s) need your decision.`
+        errorMessage.value = useI18n().t('sync.conflicts', { count: outcome.conflicts })
       }
     } catch (error) {
       const appError = error instanceof AppError ? error : null
@@ -145,6 +147,7 @@ export function useSync() {
     running,
     available,
     ready,
+    activeCipher,
     syncNow,
     refreshStatus,
     start,

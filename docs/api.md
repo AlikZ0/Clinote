@@ -66,6 +66,13 @@ POST /sync/push        { envelopes: [ { operationId, entityType, entityId,
                        → { accepted: [operationId], seq: { operationId: seq } }
 GET  /sync/changes?since=<seq>&limit=  → { items, nextCursor, hasMore }
 GET  /sync/status                      → { serverSeq, deviceCursor, pending }
+POST /sync/files/status   { fileIds }  → { stored: [fileId] }
+POST /sync/files/:fileId/upload        { deviceId, sizeBytes, checksum }
+                                       → { uploadId, upload: { url, headers, expiresAt } }
+                                         both null when the file is already stored
+POST /sync/files/uploads/:uploadId/complete → { stored: true }
+GET  /sync/files/:fileId/download      → { url, expiresAt, checksum }
+POST /sync/files/delete   { fileIds }  → 204
 ```
 
 `payload` is base64 ciphertext. Push is idempotent on `operationId`.

@@ -21,6 +21,8 @@ import type {
   BackupRecord,
   BackupStatus,
   BackupStore,
+  FileObjectRecord,
+  FileObjectStore,
   BillingEventRecord,
   BillingStore,
   DeviceRecord,
@@ -42,6 +44,7 @@ import type {
   SubscriptionRecord,
   SubscriptionStore,
   SyncEnvelopeRecord,
+  SyncScope,
   SyncStore,
   AuditEventRecord,
   AuditStore,
@@ -779,6 +782,118 @@ export function createPostgresStores(sql: Sql): Stores {
     },
   }
 
+  interface FileObjectRow {
+    id: string
+    user_id: string | null
+    workspace_id: string | null
+    file_id: string
+    object_key: string
+    size_bytes: number
+    checksum: string
+    created_at: string
+    completed_at: string | null
+  }
+
+  function toFileObject(row: FileObjectRow): FileObjectRecord {
+    return {
+      id: row.id,
+      userId: row.user_id,
+      workspaceId: row.workspace_id,
+      fileId: row.file_id,
+      objectKey: row.object_key,
+      sizeBytes: Number(row.size_bytes),
+      checksum: row.checksum,
+      createdAt: row.created_at,
+      completedAt: row.completed_at,
+    }
+  }
+
+  /** `coalesce` is unambiguous: a row has one of the two, and both are uuids. */
+  const scopeId = (scope: SyncScope): string => scope.workspaceId ?? scope.userId
+
+  const files: FileObjectStore = {
+    async create(record) {
+      await sql.query(
+        `INSERT INTO file_objects (id, user_id, workspace_id, file_id, object_key,
+                                   size_bytes, checksum, created_at, completed_at)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+        [
+          record.id,
+          record.userId,
+          record.workspaceId,
+          record.fileId,
+          record.objectKey,
+          record.sizeBytes,
+          record.checksum,
+          record.createdAt,
+          record.completedAt,
+        ],
+      )
+    },
+
+    async findById(id) {
+      const { rows } = await sql.query<FileObjectRow>('SELECT * FROM file_objects WHERE id = $1', [
+        id,
+      ])
+      return rows[0] ? toFileObject(rows[0]) : null
+    },
+
+    async findStored(scope, fileId) {
+      const { rows } = await sql.query<FileObjectRow>(
+        `SELECT * FROM file_objects
+         WHERE coalesce(workspace_id, user_id) = $1 AND file_id = $2 AND completed_at IS NOT NULL`,
+        [scopeId(scope), fileId],
+      )
+      return rows[0] ? toFileObject(rows[0]) : null
+    },
+
+    async listStored(scope, fileIds) {
+      const { rows } = await sql.query<{ file_id: string }>(
+        `SELECT file_id FROM file_objects
+         WHERE coalesce(workspace_id, user_id) = $1 AND file_id = ANY($2::uuid[])
+           AND completed_at IS NOT NULL`,
+        [scopeId(scope), [...fileIds]],
+      )
+      return rows.map((row) => row.file_id)
+    },
+
+    async complete(id, at) {
+      try {
+        const { rows } = await sql.query(
+          'UPDATE file_objects SET completed_at = $2 WHERE id = $1 RETURNING id',
+          [id, at],
+        )
+        return rows.length > 0
+      } catch (error) {
+        // The unique index decided a race between two devices with one file.
+        if ((error as { code?: string }).code === '23505') return false
+        throw error
+      }
+    },
+
+    async delete(id) {
+      await sql.query('DELETE FROM file_objects WHERE id = $1', [id])
+    },
+
+    async listForFiles(scope, fileIds) {
+      const { rows } = await sql.query<FileObjectRow>(
+        `SELECT * FROM file_objects
+         WHERE coalesce(workspace_id, user_id) = $1 AND file_id = ANY($2::uuid[])`,
+        [scopeId(scope), [...fileIds]],
+      )
+      return rows.map(toFileObject)
+    },
+
+    async listAbandoned(before, limit) {
+      const { rows } = await sql.query<FileObjectRow>(
+        `SELECT * FROM file_objects WHERE completed_at IS NULL AND created_at < $1
+         ORDER BY created_at LIMIT $2`,
+        [before, limit],
+      )
+      return rows.map(toFileObject)
+    },
+  }
+
   const storageUsage: StorageUsageStore = {
     async find(userId) {
       const { rows } = await sql.query<{ bytes_used: number; objects: number }>(
@@ -792,11 +907,19 @@ export function createPostgresStores(sql: Sql): Stores {
     },
 
     async recalculate(userId) {
-      // Derived from the backups themselves: a counter that drifts is worse
+      // Derived from the objects themselves: a counter that drifts is worse
       // than one that costs a query.
       const { rows } = await sql.query<{ bytes: number; objects: number }>(
         `SELECT coalesce(sum(size_bytes), 0)::bigint AS bytes, count(*)::int AS objects
-         FROM backups WHERE user_id = $1 AND backup_status = 'completed'`,
+         FROM (
+           SELECT size_bytes FROM backups WHERE user_id = $1 AND backup_status = 'completed'
+           UNION ALL
+           SELECT size_bytes FROM file_objects WHERE user_id = $1
+           UNION ALL
+           SELECT f.size_bytes FROM file_objects f
+             JOIN workspaces w ON w.id = f.workspace_id
+            WHERE w.owner_user_id = $1
+         ) AS held`,
         [userId],
       )
       const bytesUsed = Number(rows[0]?.bytes ?? 0)
@@ -1728,7 +1851,9 @@ export function createPostgresStores(sql: Sql): Stores {
                AND d.user_id IN (SELECT m.user_id FROM workspace_members m
                                  JOIN owned ON owned.id = m.workspace_id)) AS devices,
            (SELECT coalesce(sum(octet_length(e.payload)), 0)::bigint FROM sync_envelopes e
-             JOIN owned ON owned.id = e.workspace_id) AS storage_bytes`,
+             JOIN owned ON owned.id = e.workspace_id)
+           + (SELECT coalesce(sum(f.size_bytes), 0)::bigint FROM file_objects f
+             JOIN owned ON owned.id = f.workspace_id) AS storage_bytes`,
         [organizationId],
       )
       const row = rows[0]!
@@ -1790,6 +1915,7 @@ export function createPostgresStores(sql: Sql): Stores {
     keys,
     sync,
     backups,
+    files,
     storageUsage,
     reminders,
     notificationPreferences,
