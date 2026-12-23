@@ -18,6 +18,7 @@ that everything else refers to.
 | [mobile.md](mobile.md)                                   | Layout, iOS/Android constraints, capture, test matrix                     |
 | [postgres-schema.md](postgres-schema.md)                 | Backend tables and what may never be stored in them                       |
 | [api.md](api.md)                                         | HTTP contract for `/api/v1`                                               |
+| [demo.md](demo.md), [demo.ru.md](demo.ru.md)             | Showing the product to somebody; the second is a script in Russian        |
 | [deployment.md](deployment.md)                           | Environments, config, migrations, release, observability                  |
 | [roadmap.md](roadmap.md)                                 | Phases and definition of done                                             |
 | [PHASE_19_ARCHITECTURE.md](PHASE_19_ARCHITECTURE.md)     | Why organizations sit above workspaces, and what each boundary owns       |

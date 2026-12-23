@@ -82,7 +82,7 @@ Rules:
 ## 5. Package boundaries (monorepo)
 
 ```
-apps/web        Nuxt 3 PWA. Owns UI, local core, sync client, crypto usage.
+apps/web        Nuxt 4 PWA. Owns UI, local core, sync client, crypto usage.
 apps/api        Fastify. Owns auth, entitlements, sync relay, backup metadata,
                 storage brokering, billing webhooks, job scheduling.
                 Persistence sits behind ports (`src/storage/ports.ts`): Phase 7

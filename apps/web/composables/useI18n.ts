@@ -7,7 +7,7 @@
  * The choice is stored in the local settings table rather than in localStorage,
  * for the same reason everything else is (docs/local-first.md §9).
  */
-import { getLocalCore } from '~/database'
+import { withPersonalCore } from '~/database'
 import { detectLocale, isLocale, LOCALE_TAGS, MESSAGES, type Locale, type Messages } from '~/i18n'
 
 const LOCALE_SETTING = 'app.locale'
@@ -41,8 +41,9 @@ export function useI18n() {
     if (typeof document !== 'undefined') document.documentElement.lang = next
 
     try {
-      const core = await getLocalCore()
-      await core.settings.set(LOCALE_SETTING, next)
+      // The personal database, whichever workspace is open: the language belongs
+      // to the person, and switching workspace must not change it.
+      await withPersonalCore((core) => core.settings.set(LOCALE_SETTING, next))
     } catch {
       // The app is still translated; only the memory of the choice is lost.
     }
@@ -52,8 +53,9 @@ export function useI18n() {
   async function restoreLocale(): Promise<void> {
     let chosen: Locale | null = null
     try {
-      const core = await getLocalCore()
-      const stored = await core.settings.get<string | null>(LOCALE_SETTING, null)
+      const stored = await withPersonalCore((core) =>
+        core.settings.get<string | null>(LOCALE_SETTING, null),
+      )
       if (isLocale(stored)) chosen = stored
     } catch {
       chosen = null

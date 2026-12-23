@@ -56,6 +56,27 @@ then a manual pass over the main user flows (§89).
 - **SSO, SCIM, custom domains and branding.** Columns and settings fields exist;
   nothing reads them.
 
+### Built since (demonstration)
+
+- **`pnpm demo`**: the whole product from one process with sample data and two
+  accounts (demo.md), rehearsed end to end in CI.
+- **Nuxt 4, Vite 8, Vitest 4**, and no known vulnerability in any dependency. The
+  audit now fails the build, development dependencies included.
+
+Found and fixed on the way:
+
+- **A paid calendar locked itself without network**, and the dashboard reported
+  an empty day after every reload, because it looked before the session was
+  restored.
+- **A member on Free saw a locked calendar inside their clinic's workspace.**
+- **No PDF ever opened.** Our own CSP blocked the viewer.
+- **"Today" was the UTC day**, wrong in Yerevan until four in the morning.
+- **Errors, calendar titles and conflicts were in English** in every language.
+- **Switching workspace reset the language**, and paying customers were told that
+  nothing leaves the device.
+
+Still open: mail from the API is in English only.
+
 ### Built since (organizations, account mail, deployment)
 
 - The **organization screen** (`/organization`): plan and usage, managers, roles,

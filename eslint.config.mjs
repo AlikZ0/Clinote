@@ -21,6 +21,7 @@ export default tseslint.config(
       '**/dist/**',
       '**/.nuxt/**',
       '**/.output/**',
+      '**/.output-demo/**',
       '**/coverage/**',
       'pnpm-lock.yaml',
     ],

@@ -4,3 +4,4 @@ dist
 .nuxt
 coverage
 pnpm-lock.yaml
+.output-demo

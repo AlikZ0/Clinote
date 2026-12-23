@@ -74,3 +74,27 @@ test('a Free account is told plainly that nothing is uploaded', async ({ page })
   await page.goto('/clients/new')
   await expect(page.getByText('Saved on this device only')).toBeVisible()
 })
+
+test('a PDF is shown, not blocked by our own content policy', async ({ page }) => {
+  const blocked: string[] = []
+  page.on('console', (message) => {
+    if (message.text().includes('Content Security Policy')) blocked.push(message.text())
+  })
+  await page.goto('/')
+  await addClient(page, { firstName: 'Lilit', lastName: 'Petrosyan' })
+  await page.goto('/clients')
+  await page.getByText('Petrosyan Lilit').click()
+  await page
+    .locator('input[type=file]')
+    .first()
+    .setInputFiles({
+      name: 'plan.pdf',
+      mimeType: 'application/pdf',
+      buffer: Buffer.from('%PDF-1.4\n%%EOF'),
+    })
+  await page.locator('a[href^="/files/"]').first().click()
+
+  await expect(page.locator('iframe')).toHaveAttribute('src', /^blob:/)
+  await page.waitForTimeout(500)
+  expect(blocked).toEqual([])
+})

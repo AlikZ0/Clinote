@@ -15,7 +15,7 @@ it holds the invariants the rest of the code depends on.
 
 ```
 apps/
-  web/        Nuxt 3 PWA — UI, local core, sync client
+  web/        Nuxt 4 PWA — UI, local core, sync client
   api/        Fastify — auth, entitlements, sync relay, backup metadata, billing
 packages/
   types/      Entities, DTOs and zod schemas shared by web and api
@@ -52,6 +52,7 @@ points it at the databases `pnpm db:up` starts. It refuses to start with the in-
 Individually:
 
 ```bash
+pnpm demo         # everything on localhost:4000 with sample data, see docs/demo.md
 pnpm dev:web
 pnpm dev:api
 ```

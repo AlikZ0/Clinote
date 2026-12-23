@@ -11,6 +11,7 @@ import { formatBytes, formatDateTime } from '~/utils/format'
 
 const { lastExportAt, ageDays, refresh: refreshLastExport } = useLastExport()
 const { t } = useI18n()
+const { available: syncs } = useSync()
 
 const exporting = ref(false)
 const exportError = ref<string | null>(null)
@@ -117,7 +118,9 @@ const totals = computed(() => {
           {{ t('dashboard.lastExportAge', { days: ageDays }) }}
         </template>
       </p>
-      <p v-else class="hint warn">{{ t('dashboard.neverExported') }}</p>
+      <p v-else class="hint warn">
+        {{ syncs ? t('dashboard.notExportedYet') : t('dashboard.neverExported') }}
+      </p>
 
       <button type="button" class="button button--primary" :disabled="exporting" @click="runExport">
         {{ exporting ? t('backup.exporting') : t('backup.exportAction') }}
@@ -186,18 +189,19 @@ const totals = computed(() => {
         </template>
         <template v-else-if="mode === 'replace'">
           <p class="hint warn">
-            This removes the clients, works and files currently on this device. A copy of them will
-            be saved to your downloads first.
+            {{ t('backup.replaceWarning') }}
           </p>
           <div class="row">
-            <button type="button" class="button" @click="confirmingReplace = false">Cancel</button>
+            <button type="button" class="button" @click="confirmingReplace = false">
+              {{ t('common.cancel') }}
+            </button>
             <button
               type="button"
               class="button button--danger"
               :disabled="importing"
               @click="runImport"
             >
-              {{ importing ? 'Importing…' : 'Yes, replace' }}
+              {{ importing ? t('backup.importing') : t('backup.replaceYes') }}
             </button>
           </div>
         </template>

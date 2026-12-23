@@ -206,7 +206,9 @@ workspace keys and presigned URLs.
 **App.** A strict CSP: `script-src 'self'` with a per-build SHA-256 hash for the
 inline script Nuxt writes into the page, and no `'unsafe-inline'`. The hashes
 are computed after the HTML exists (`apps/web/build/csp.ts`) because the inline
-content changes every build. The policy ships in the page rather than a header,
+content changes every build. `frame-src blob:` is
+there for one reason, the PDF viewer, which is only ever handed a blob typed
+`application/pdf`. The policy ships in the page rather than a header,
 because Clinote is a static bundle people self-host on whatever web server they
 already run — a policy that only exists in an nginx snippet is one most
 deployments will not have. `X-Frame-Options` covers what a meta tag cannot

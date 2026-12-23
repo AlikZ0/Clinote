@@ -112,7 +112,7 @@ everything the process logged for the secrets that went in.
 ### T10 — Supply chain
 
 _Partially mitigated._ `pnpm audit` runs in CI at `--audit-level high` for
-production dependencies; the lockfile is committed and CI installs with
+every dependency, development ones included, and a finding fails the build; the lockfile is committed and CI installs with
 `--frozen-lockfile`. Dependencies are few and deliberately boring, and the API
 adds no header middleware it could have inherited.
 

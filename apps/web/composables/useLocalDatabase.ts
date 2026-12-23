@@ -4,7 +4,6 @@
  * Components never touch Dexie or a repository directly; they use this
  * composable, which owns the lifecycle and translates failures into messages.
  */
-import { AppError, toAppError } from '@clinote/shared'
 import {
   estimateStorage,
   getLocalCore,
@@ -56,8 +55,7 @@ export function useLocalDatabase() {
       errorMessage.value = null
       return result
     } catch (error) {
-      const appError = error instanceof AppError ? error : toAppError(error)
-      errorMessage.value = appError.message
+      errorMessage.value = describeError(error)
       return null
     }
   }

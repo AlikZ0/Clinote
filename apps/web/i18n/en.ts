@@ -7,6 +7,8 @@
  */
 export const en = {
   common: {
+    updateReady: 'A new version of Clinote is ready.',
+    reload: 'Reload',
     appName: 'Clinote',
     tagline: 'Local-first practice management. Your data. Your device.',
     save: 'Save',
@@ -32,6 +34,21 @@ export const en = {
     email: 'Email',
     settings: 'Settings',
   },
+  demo: {
+    reset: 'Start the demo over',
+    resetWarning: 'This erases everything Clinote has stored in this browser.',
+    resetYes: 'Yes, erase',
+    badge: 'Demo',
+    title: 'Demo clinic',
+    description:
+      'Fills this device with an invented dental clinic: clients, works, photos and a week of appointments. Nobody in it is real.',
+    load: 'Load demo data',
+    loading: 'Loading demo data…',
+    accounts: 'Ready-made accounts',
+    owner: 'Clinic owner, Business plan',
+    doctor: 'Doctor, invited colleague',
+    password: 'Password',
+  },
   nav: {
     home: 'Home',
     clients: 'Clients',
@@ -41,6 +58,7 @@ export const en = {
     more: 'More',
   },
   dashboard: {
+    notExportedYet: 'You have not exported a copy of your own yet.',
     localDatabase: 'Local database',
     clients: 'Clients',
     works: 'Works',
@@ -71,6 +89,7 @@ export const en = {
     acknowledge: 'Got it',
   },
   clients: {
+    savedEncrypted: 'Saved on this device first, then synced encrypted.',
     title: 'Clients',
     newClient: 'New client',
     search: 'Search by surname',
@@ -109,6 +128,8 @@ export const en = {
     add: 'Add files',
     adding: 'Adding…',
     empty: 'Photos, x-rays and PDFs attached to this client appear here.',
+    bytesElsewhere:
+      'This file was added on another device. Its contents do not travel with sync yet; a backup made there contains it.',
     notStored: 'This file is not stored on this device.',
     cannotPreview: 'This file type cannot be previewed here.',
     deleteAction: 'Delete file',
@@ -116,6 +137,7 @@ export const en = {
     backToClient: 'Back to client',
   },
   calendar: {
+    from: 'From {date}',
     title: 'Calendar',
     newAppointment: 'New appointment',
     day: 'Day',
@@ -218,6 +240,21 @@ export const en = {
     restored: 'Restored. A copy of your previous data was saved to your downloads.',
   },
   settings: {
+    platform: {
+      ios: 'iPhone or iPad',
+      android: 'Android',
+      web: 'Browser',
+      desktop: 'Computer',
+      unknown: 'Unknown device',
+    },
+    status: {
+      active: 'Active',
+      trialing: 'Trial',
+      past_due: 'Payment overdue',
+      canceled: 'Cancelled',
+      expired: 'Expired',
+    },
+    thisComputer: 'This computer',
     title: 'Settings',
     account: 'Account',
     checkingSession: 'Checking your session…',
@@ -260,6 +297,8 @@ export const en = {
       'Turns paid screens on locally so they can be tried before billing exists. It changes what this device shows, never what an account is entitled to — the server decides that, and it re-checks every paid request.',
   },
   storage: {
+    installIos: 'Open the Share menu and choose "Add to Home Screen".',
+    installAndroid: 'Open the browser menu and choose "Install app" or "Add to Home screen".',
     protectedTitle: 'Your data is protected on this device',
     protectedBody: 'This browser will not clear Clinote to reclaim space.',
     installTitle: 'Add Clinote to your Home Screen',
@@ -353,6 +392,10 @@ export const en = {
     securityNote: 'Security alerts are always sent and cannot be switched off.',
   },
   conflicts: {
+    client: 'Client',
+    work: 'Work',
+    appointment: 'Appointment',
+    record: 'Record',
     title: 'Changes that need you',
     empty: 'Nothing to decide. Every device agrees.',
     explanation:

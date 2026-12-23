@@ -3,6 +3,7 @@
  * File viewer. The original is fetched only here, on demand, and its object URL
  * is revoked when the page unmounts (product spec §67).
  */
+import { AppError } from '@clinote/shared'
 import type { FileMeta } from '@clinote/types'
 import { formatBytes } from '~/utils/format'
 
@@ -14,6 +15,7 @@ const fileId = computed(() => String(route.params.id))
 const file = ref<FileMeta | null>(null)
 const errorMessage = ref<string | null>(null)
 const loading = ref(true)
+const missing = ref(false)
 const confirmingDelete = ref(false)
 const { url, set } = useObjectUrl()
 
@@ -24,7 +26,18 @@ onMounted(async () => {
   try {
     const services = await useServices()
     file.value = await services.files.get(fileId.value)
-    if (file.value) set(await services.files.getOriginal(fileId.value))
+    if (!file.value) return
+    try {
+      const original = await services.files.getOriginal(fileId.value)
+      // The frame gets a PDF or nothing: an imported archive chooses the type its
+      // blobs claim, and this frame shares our origin.
+      set(isPdf.value ? new Blob([original], { type: 'application/pdf' }) : original)
+    } catch (error) {
+      // Metadata syncs before the bytes do (docs/sync.md §9), so on a second
+      // device this is expected, and is not a file type we cannot show.
+      if (!(error instanceof AppError && error.code === 'not_found')) throw error
+      missing.value = true
+    }
   } catch (error) {
     errorMessage.value = describeError(error)
   } finally {
@@ -60,7 +73,8 @@ async function removeFile(): Promise<void> {
       <div class="viewer">
         <img v-if="isImage && url" :src="url" :alt="file.name" />
         <iframe v-else-if="isPdf && url" :src="url" :title="file.name" />
-        <p v-else class="hint">{{ t('files.cannotPreview') }}</p>
+        <p v-else-if="missing" class="hint">{{ t('files.bytesElsewhere') }}</p>
+        <p v-else-if="!loading" class="hint">{{ t('files.cannotPreview') }}</p>
       </div>
 
       <p class="hint">

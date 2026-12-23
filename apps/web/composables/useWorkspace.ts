@@ -12,7 +12,13 @@
  *    show. The server checks it again regardless — this is UX, not security.
  */
 import { AppError } from '@clinote/shared'
-import { can, type Permission, type WorkspaceRole, type AuditEvent } from '@clinote/types'
+import {
+  can,
+  type Entitlement,
+  type Permission,
+  type WorkspaceRole,
+  type AuditEvent,
+} from '@clinote/types'
 import { openSealedKey, sealKeyForMember, type SealedKey } from '@clinote/crypto'
 import { activeWorkspaceId, getLocalCore, switchWorkspace } from '~/database'
 import { createWorkspaceCipher, type EnvelopeCipher } from '~/services/encryption'
@@ -23,6 +29,8 @@ export interface WorkspaceSummary {
   role: WorkspaceRole
   memberCount: number
   createdAt: string
+  /** What the owner's plan pays for. */
+  features?: Entitlement['features']
 }
 
 export interface WorkspaceMemberView {
@@ -46,6 +54,9 @@ export type WorkspaceKeyState = 'none' | 'awaiting' | 'ready'
 
 const WORKSPACE_KEY_ROW = 'workspace-dek'
 
+/** Kept in the workspace's own database, for opening it with no network. */
+const FEATURES_SETTING = 'workspace.features'
+
 /** In memory for the lifetime of the tab, like every other opened key. */
 let workspaceCipher: EnvelopeCipher | null = null
 let workspaceKey: CryptoKey | null = null
@@ -60,7 +71,7 @@ export function useWorkspace() {
 
   const api = useApi()
   const encryption = useEncryption()
-  const { canUse } = useFeatureAccess()
+  const { canUse, workspaceFeatures } = useFeatureAccess()
 
   const active = computed(
     () => workspaces.value.find((workspace) => workspace.id === activeId.value) ?? null,
@@ -74,8 +85,30 @@ export function useWorkspace() {
     return role.value !== null && can(role.value, permission)
   }
 
+  /** What the open workspace may use: the server's answer, or the last one. */
+  async function applyFeatures(): Promise<void> {
+    if (!activeId.value) {
+      workspaceFeatures.value = {}
+      return
+    }
+    try {
+      const { settings } = await getLocalCore()
+      const known = active.value?.features
+      if (known) await settings.set(FEATURES_SETTING, { ...known })
+      workspaceFeatures.value =
+        known ?? (await settings.get<Entitlement['features']>(FEATURES_SETTING, {}))
+    } catch {
+      workspaceFeatures.value = active.value?.features ?? {}
+    }
+  }
+
   async function refresh(): Promise<void> {
     activeId.value = activeWorkspaceId()
+    await load()
+    await applyFeatures()
+  }
+
+  async function load(): Promise<void> {
     if (!isAuthenticatedNow()) {
       workspaces.value = []
       return
@@ -110,6 +143,7 @@ export function useWorkspace() {
       workspaceCipher = null
       workspaceKey = null
       cipherFor = null
+      await applyFeatures()
       await loadKey()
     } catch (error) {
       errorMessage.value = describeError(error)

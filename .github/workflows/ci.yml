@@ -137,6 +137,10 @@ jobs:
       - run: pnpm --filter @clinote/e2e test
         env:
           E2E_S3_ENDPOINT: http://localhost:9100
+
+      # What a client is shown. It must not be found broken in front of one.
+      - name: Rehearse the demonstration
+        run: pnpm --filter @clinote/e2e test:demo
       - uses: actions/upload-artifact@v4
         if: failure()
         with:

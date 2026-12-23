@@ -41,10 +41,8 @@ self.addEventListener('push', (event) => {
 })
 
 async function handlePush(payload: PushPayload | undefined): Promise<void> {
-  const fallback = {
-    title: 'Clinote',
-    body: 'You have an upcoming appointment.',
-  }
+  const text = TEXT[await chosenLocale()]
+  const fallback = { title: 'Clinote', body: text.upcoming }
 
   if (!payload?.ref) {
     await self.registration.showNotification(fallback.title, { body: fallback.body })
@@ -52,7 +50,7 @@ async function handlePush(payload: PushPayload | undefined): Promise<void> {
   }
 
   try {
-    const details = await describeAppointment(payload.ref)
+    const details = await describeAppointment(payload.ref, text)
     await self.registration.showNotification(details?.title ?? fallback.title, {
       body: details?.body ?? fallback.body,
       tag: payload.ref,
@@ -83,6 +81,32 @@ self.addEventListener('notificationclick', (event) => {
   )
 })
 
+/**
+ * The few words a notification needs. Not the app's catalogue, which would put
+ * every string of the interface into the worker.
+ */
+const TEXT = {
+  en: { upcoming: 'You have an upcoming appointment.', appointment: 'Appointment' },
+  ru: { upcoming: 'У вас скоро приём.', appointment: 'Приём' },
+  hy: { upcoming: 'Շուտով այց ունեք։', appointment: 'Այց' },
+}
+
+/** The language picked in the app, which stores it in the same database. */
+async function chosenLocale(): Promise<keyof typeof TEXT> {
+  try {
+    const db = await openDatabase()
+    if (!db) return 'en'
+    try {
+      const row = await readOne<{ value: unknown }>(db, 'settings', 'app.locale')
+      return row?.value === 'ru' || row?.value === 'hy' ? row.value : 'en'
+    } finally {
+      db.close()
+    }
+  } catch {
+    return 'en'
+  }
+}
+
 interface AppointmentRow {
   id: string
   clientId: string
@@ -102,6 +126,7 @@ interface ClientRow {
 /** Reads the local database directly: Dexie would be a large dependency here. */
 async function describeAppointment(
   ref: string,
+  text: (typeof TEXT)['en'],
 ): Promise<{ title: string; body: string; url: string } | null> {
   const db = await openDatabase()
   if (!db) return null
@@ -121,10 +146,10 @@ async function describeAppointment(
       hour12: false,
     }).format(new Date(appointment.startAt))
 
-    const who = client ? `${client.lastName} ${client.firstName}` : 'an appointment'
+    const who = client ? `${client.lastName} ${client.firstName}` : text.appointment
     return {
       title: `${time} — ${who}`,
-      body: appointment.title || 'Appointment',
+      body: appointment.title || text.appointment,
       url: `/appointments/${appointment.id}`,
     }
   } finally {

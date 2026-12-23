@@ -119,6 +119,9 @@ export async function registerWorkspaceRoutes(
           role: workspace.role,
           memberCount: await stores.workspaces.countMembers(workspace.id),
           createdAt: workspace.createdAt,
+          // What the owner's plan pays for. Without it a member on Free is
+          // shown a locked calendar inside the clinic they work for.
+          features: (await resolveEntitlement(stores, workspace.ownerUserId)).features,
         })),
       ),
     }

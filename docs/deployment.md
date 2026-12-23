@@ -3,7 +3,7 @@
 ## 1. Components
 
 ```
-web   Nuxt 3 — client-rendered SPA (`ssr: false`), CDN-fronted, service worker
+web   Nuxt 4 — client-rendered SPA (`ssr: false`), CDN-fronted, service worker
 api   Fastify — stateless container, N replicas behind a load balancer
 jobs  same image as api, started with a worker entrypoint
 db    PostgreSQL (managed), point-in-time recovery enabled

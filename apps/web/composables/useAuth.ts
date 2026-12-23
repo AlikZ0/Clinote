@@ -16,7 +16,9 @@ export function useAuth() {
   const status = useState<AuthStatus>('auth.status', () => 'unknown')
   const errorMessage = useState<string | null>('auth.error', () => null)
   const busy = useState('auth.busy', () => false)
-  const { setEntitlement } = useFeatureAccess()
+  const { setEntitlement, recallEntitlement, forgetEntitlement } = useFeatureAccess()
+  /** The session could not be checked, as opposed to being refused. */
+  const unverified = useState('auth.unverified', () => false)
   const api = useApi
 
   async function deviceId(): Promise<string | null> {
@@ -42,9 +44,13 @@ export function useAuth() {
     await deviceId()
     try {
       if (!(await api().refreshOnce())) {
+        unverified.value = api().refreshUnanswered()
+        if (unverified.value) await recallEntitlement()
+        else await forgetEntitlement()
         status.value = 'anonymous'
         return
       }
+      unverified.value = false
       const me = await api().request<MeResponse>('/users/me')
       user.value = me.user
       status.value = 'authenticated'
@@ -149,6 +155,7 @@ export function useAuth() {
   return {
     user,
     status,
+    unverified,
     busy,
     errorMessage,
     isAuthenticated: computed(() => status.value === 'authenticated'),
@@ -163,14 +170,15 @@ export function useAuth() {
 }
 
 function defaultDeviceName(platform: string): string {
+  const { t } = useI18n()
   switch (platform) {
     case 'ios':
-      return 'iPhone or iPad'
+      return 'iPhone / iPad'
     case 'android':
-      return 'Android device'
+      return 'Android'
     case 'desktop':
-      return 'This computer'
+      return t('settings.thisComputer')
     default:
-      return 'This device'
+      return t('settings.thisDevice')
   }
 }

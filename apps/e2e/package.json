@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "test": "playwright test",
+    "test:demo": "playwright test --config playwright.demo.config.ts",
     "test:mobile": "playwright test --project=iphone --project=android",
     "report": "playwright show-report",
     "typecheck": "tsc --noEmit -p tsconfig.json"

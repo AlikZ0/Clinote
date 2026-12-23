@@ -8,6 +8,7 @@ import type { Appointment } from '@clinote/types'
 import { dayKey, rangeFor, stepRange, type CalendarView } from '~/utils/calendar'
 
 export function useCalendar(initialView: CalendarView = 'agenda') {
+  const { t, tag } = useI18n()
   const view = ref<CalendarView>(initialView)
   const anchor = ref(new Date())
   const appointments = ref<Appointment[]>([])
@@ -52,18 +53,18 @@ export function useCalendar(initialView: CalendarView = 'agenda') {
     const start = range.value.start
     switch (view.value) {
       case 'day':
-        return formatDay(start)
+        return formatDay(start, tag.value)
       case 'week': {
         const end = new Date(range.value.end.getTime() - 86_400_000)
-        return `${formatShort(start)} – ${formatShort(end)}`
+        return `${formatShort(start, tag.value)} – ${formatShort(end, tag.value)}`
       }
       case 'month':
-        return new Intl.DateTimeFormat('en-GB', {
+        return new Intl.DateTimeFormat(tag.value, {
           month: 'long',
           year: 'numeric',
         }).format(anchor.value)
       case 'agenda':
-        return `From ${formatShort(start)}`
+        return t('calendar.from', { date: formatShort(start, tag.value) })
     }
   })
 
@@ -104,8 +105,8 @@ function dayKeyOf(appointment: Appointment): string {
   }).format(new Date(appointment.startAt))
 }
 
-function formatDay(date: Date): string {
-  return new Intl.DateTimeFormat('en-GB', {
+function formatDay(date: Date, locale: string): string {
+  return new Intl.DateTimeFormat(locale, {
     weekday: 'long',
     day: 'numeric',
     month: 'long',
@@ -113,6 +114,6 @@ function formatDay(date: Date): string {
   }).format(date)
 }
 
-function formatShort(date: Date): string {
-  return new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short' }).format(date)
+function formatShort(date: Date, locale: string): string {
+  return new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'short' }).format(date)
 }

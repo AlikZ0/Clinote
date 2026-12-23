@@ -16,6 +16,7 @@ project writes in Russian; code, comments and docs are in English.
 ```bash
 pnpm install
 pnpm dev                     # web :3000, api :3001 (in-memory store by default)
+pnpm demo                    # the whole product on localhost:4000, no Docker (docs/demo.md)
 pnpm verify                  # typecheck + lint + test + build
 pnpm format                  # CI fails on unformatted files, and verify does not check
 pnpm exec vitest run --project web syncEngine    # one project, one file
@@ -38,12 +39,13 @@ That suite truncates its tables. In a container with a preinstalled browser, set
 ## Map
 
 ```
-apps/web        Nuxt 3 SPA/PWA (ssr: false)
+apps/web        Nuxt 4 SPA/PWA (ssr: false)
   pages/ components/      rendering only
   composables/            reactive state, one per topic (useSync, useWorkspace, useOrganization…)
   services/               use cases: sync engine, import/export, encryption, reminders
   database/               Dexie schema, migrations, repositories, outbox
   service-worker/sw.ts    precache; renders push text from local data
+  services/demoData.ts    invented clinic; offered only by the bundle `pnpm demo` builds
   build/csp.ts            hashes Nuxt's inline script into the CSP at build time
 apps/api        Fastify 5
   src/app.ts              wiring, error → HTTP status mapping
@@ -51,6 +53,7 @@ apps/api        Fastify 5
   src/entitlements.ts     the only place a subscription becomes permissions
   src/storage/ports.ts    persistence interfaces; adapters in memory.ts and postgres/
   src/db/migrations/      forward-only SQL
+  src/demo/               the server behind `pnpm demo`; never deployed
   src/worker.ts           reminders, backup retention
 apps/e2e        Playwright
 packages/types   entities, DTOs, zod schemas — the wire format, used by both apps
@@ -124,6 +127,8 @@ What stands between this and paying customers:
 
 - A feature is done with tests, error handling, a security look, docs and a
   phone-sized check (`docs/roadmap.md`).
+- `apps/e2e/demo` rehearses the demonstration. If a screen in it changes, change
+  `docs/demo.md` and `docs/demo.ru.md` too.
 - Comments explain why, usually by naming what went wrong otherwise.
 - Update `docs/roadmap.md` when something on its open list gets built, and
   `docs/api.md` when a route changes.

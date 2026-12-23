@@ -11,6 +11,7 @@
     "dev": "pnpm --parallel --filter \"./apps/*\" dev",
     "dev:web": "pnpm --filter @clinote/web dev",
     "dev:api": "pnpm --filter @clinote/api dev",
+    "demo": "pnpm --filter @clinote/api demo",
     "build": "pnpm -r build",
     "typecheck": "pnpm -r typecheck",
     "lint": "eslint .",
