@@ -14,6 +14,34 @@ import type { Locale } from './index'
 type Translations = Record<Exclude<Locale, 'en'>, string>
 
 export const ERROR_MESSAGES: Record<string, Translations> = {
+  'There is no room left in the cloud for this file.': {
+    ru: 'В облаке не осталось места для этого файла.',
+    hy: 'Ամպում այս ֆայլի համար տեղ չի մնացել։',
+  },
+  'That upload does not exist.': {
+    ru: 'Такой загрузки нет.',
+    hy: 'Այդպիսի վերբեռնում չկա։',
+  },
+  'The file arrived incomplete and was not kept.': {
+    ru: 'Файл дошёл не полностью и не сохранён.',
+    hy: 'Ֆայլը հասել է ոչ ամբողջությամբ և չի պահվել։',
+  },
+  'This file has not been uploaded yet.': {
+    ru: 'Этот файл ещё не загружен в облако.',
+    hy: 'Այս ֆայլը դեռ չի վերբեռնվել։',
+  },
+  'This file arrived damaged and was not saved.': {
+    ru: 'Файл пришёл повреждённым и не сохранён.',
+    hy: 'Ֆայլը հասել է վնասված և չի պահվել։',
+  },
+  'The connection was lost while a file was being transferred.': {
+    ru: 'Связь прервалась во время передачи файла.',
+    hy: 'Կապն ընդհատվեց ֆայլի փոխանցման ժամանակ։',
+  },
+  'A file could not be transferred. Clinote will try again.': {
+    ru: 'Не удалось передать файл. Clinote попробует снова.',
+    hy: 'Ֆայլը չհաջողվեց փոխանցել։ Clinote-ը կփորձի նորից։',
+  },
   'Demo data can only be loaded into an empty dataset.': {
     ru: 'Демо-данные загружаются только в пустую базу.',
     hy: 'Դեմո տվյալները բեռնվում են միայն դատարկ բազայում։',

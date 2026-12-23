@@ -10,11 +10,11 @@ import { AppError } from '@clinote/shared'
 import { syncPushRequestSchema } from '@clinote/types'
 import { z } from 'zod'
 import type { Env } from '../env'
-import { resolveEntitlement } from '../entitlements'
 import { createRequireAuth, requireAuthContext } from '../plugins/authenticate'
 import type { Stores } from '../storage'
 import { resolveSyncScope, requireWriteScope } from '../workspaces/access'
 import { recordSyncAudit } from '../workspaces/audit'
+import { requireOwnedDevice, requirePersonalSync, workspaceOf } from './guards'
 
 /** Comfortably larger than a record, far smaller than a file. */
 export const MAX_PAYLOAD_BYTES = 512 * 1024
@@ -27,52 +27,12 @@ const changesQuerySchema = z.object({
   workspaceId: z.uuid().nullish(),
 })
 
-/**
- * A workspace stream is addressed by a header rather than a path, because
- * "which dataset am I talking about" is ambient for every sync call, exactly
- * like "which device".
- */
-function workspaceOf(request: { headers: Record<string, unknown> }): string | null {
-  const header = request.headers['x-clinote-workspace']
-  return typeof header === 'string' && header.length > 0 ? header : null
-}
-
 export async function registerSyncRoutes(
   app: FastifyInstance,
   options: { env: Env; stores: Stores },
 ): Promise<void> {
   const requireAuth = createRequireAuth(options.env.JWT_SECRET)
   const { stores } = options
-
-  /**
-   * Cloud Sync is a paid capability, and the server is where that is decided.
-   *
-   * Only for a *personal* stream. A workspace stream is paid for by whoever
-   * owns the workspace, which `resolveSyncScope` checks instead — an assistant
-   * on the free plan still works in their clinic's records.
-   */
-  async function requirePersonalSync(userId: string, workspaceId: string | null): Promise<void> {
-    if (workspaceId) return
-    const entitlement = await resolveEntitlement(stores, userId)
-    if (entitlement.features.cloudSync !== true) {
-      throw new AppError('feature_not_available', {
-        message: 'Cloud Sync is available with Clinote Pro.',
-      })
-    }
-  }
-
-  /**
-   * A device may only speak for itself. Without this, one stolen token could
-   * forge envelopes attributed to another device and corrupt ordering.
-   */
-  async function requireOwnedDevice(userId: string, deviceId: string): Promise<void> {
-    const device = await stores.devices.findById(deviceId)
-    if (!device || device.userId !== userId || device.revokedAt) {
-      throw new AppError('forbidden', {
-        message: 'This device is not registered on your account.',
-      })
-    }
-  }
 
   app.post(
     '/api/v1/sync/push',
@@ -85,7 +45,7 @@ export async function registerSyncRoutes(
     async (request) => {
       const { userId } = requireAuthContext(request)
       const workspaceId = workspaceOf(request)
-      await requirePersonalSync(userId, workspaceId)
+      await requirePersonalSync(stores, userId, workspaceId)
 
       const body = syncPushRequestSchema.parse(request.body)
 
@@ -95,7 +55,7 @@ export async function registerSyncRoutes(
           message: 'A push must come from a single device.',
         })
       }
-      await requireOwnedDevice(userId, [...devices][0] as string)
+      await requireOwnedDevice(stores, userId, [...devices][0] as string)
 
       for (const envelope of body.envelopes) {
         // Measured, not parsed: the payload stays opaque.
@@ -121,7 +81,7 @@ export async function registerSyncRoutes(
   app.get('/api/v1/sync/changes', { preHandler: requireAuth }, async (request) => {
     const { userId } = requireAuthContext(request)
     const { since, limit } = changesQuerySchema.parse(request.query)
-    await requirePersonalSync(userId, workspaceOf(request))
+    await requirePersonalSync(stores, userId, workspaceOf(request))
     const scope = await resolveSyncScope(stores, userId, workspaceOf(request))
     const items = await stores.sync.listSince(scope, since, limit + 1)
     const hasMore = items.length > limit
@@ -147,7 +107,7 @@ export async function registerSyncRoutes(
 
   app.get('/api/v1/sync/status', { preHandler: requireAuth }, async (request) => {
     const { userId } = requireAuthContext(request)
-    await requirePersonalSync(userId, workspaceOf(request))
+    await requirePersonalSync(stores, userId, workspaceOf(request))
 
     const header = request.headers['x-clinote-device']
     const deviceId = typeof header === 'string' ? header : null
@@ -161,12 +121,12 @@ export async function registerSyncRoutes(
 
   app.post('/api/v1/sync/cursor', { preHandler: requireAuth }, async (request, reply) => {
     const { userId } = requireAuthContext(request)
-    await requirePersonalSync(userId, workspaceOf(request))
+    await requirePersonalSync(stores, userId, workspaceOf(request))
 
     const body = z
       .object({ deviceId: z.uuid(), seq: z.number().int().nonnegative() })
       .parse(request.body)
-    await requireOwnedDevice(userId, body.deviceId)
+    await requireOwnedDevice(stores, userId, body.deviceId)
     const scope = await resolveSyncScope(stores, userId, workspaceOf(request))
     await stores.sync.setCursor(scope, body.deviceId, body.seq)
 

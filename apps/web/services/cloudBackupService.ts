@@ -65,7 +65,9 @@ export class CloudBackupService {
    * Runs the whole pipeline. The local attempt is recorded first so a failure
    * halfway through is visible rather than silent (docs/backup.md §5).
    */
-  async create(accountKey: CryptoKey): Promise<CloudBackupRecord> {
+  async create(
+    accountKey: CryptoKey,
+  ): Promise<{ record: CloudBackupRecord; missingFiles: number }> {
     const attempt = await this.core.backups.start({
       kind: 'cloud_backup',
       deviceId: this.core.context.deviceId,
@@ -110,7 +112,7 @@ export class CloudBackupService {
         sizeBytes: ciphertext.byteLength,
         checksum,
       })
-      return completed
+      return { record: completed, missingFiles: archive.missingFiles }
     } catch (error) {
       const appError = error instanceof AppError ? error : toAppError(error)
       await this.core.backups.fail(attempt.id, appError.code)

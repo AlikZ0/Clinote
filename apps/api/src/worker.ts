@@ -11,6 +11,7 @@ import { loadEnv } from './env'
 import {
   createEmailSender,
   createPushSender,
+  deleteAbandonedUploads,
   deleteExpiredBackups,
   deliverDueReminders,
 } from './notifications'
@@ -41,8 +42,9 @@ while (running) {
   try {
     const reminders = await deliverDueReminders({ stores: storage.stores, email, push })
     const retention = await deleteExpiredBackups({ stores: storage.stores, objects })
+    const uploads = await deleteAbandonedUploads({ stores: storage.stores, objects })
 
-    if (reminders.delivered || reminders.failed || retention.deleted) {
+    if (reminders.delivered || reminders.failed || retention.deleted || uploads.deleted) {
       // No user id, no reference, no addresses: counts only (docs/security.md §7).
       console.warn(
         JSON.stringify({
@@ -52,6 +54,7 @@ while (running) {
           failed: reminders.failed,
           pruned: reminders.pruned,
           backupsExpired: retention.deleted,
+          uploadsAbandoned: uploads.deleted,
         }),
       )
     }

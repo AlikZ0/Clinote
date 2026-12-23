@@ -1,3 +1,4 @@
+export * from './fileTransferService'
 export {
   AppointmentService,
   DURATION_PRESETS,

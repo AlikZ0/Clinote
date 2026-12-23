@@ -7,7 +7,7 @@
  */
 import type { Table } from 'dexie'
 import { sha256Hex } from '@clinote/crypto'
-import { AppError, createId } from '@clinote/shared'
+import { AppError, createId, nowIso } from '@clinote/shared'
 import { fileMetaSchema, type EntityType, type FileMeta } from '@clinote/types'
 import { assertStorageHeadroom } from '../db'
 import { toFileRow, type FileRow } from '../schema'
@@ -22,6 +22,23 @@ export interface AddFileInput {
   /** Small preview generated on ingest; lists render this, never the original. */
   thumbnail?: Blob | null
 }
+
+/**
+ * What this device knows about a file's bytes in the cloud (docs/sync.md §6).
+ * Kept in `syncState` under a key per file; no entry means "never settled".
+ */
+export type TransferState = 'stored' | 'removed'
+
+export interface TransferPlan {
+  /** Bytes are here and, as far as this device knows, nowhere else. */
+  upload: FileMeta[]
+  /** Metadata arrived, bytes did not. Newest first. */
+  download: FileMeta[]
+  /** Deleted files whose bytes may still be in the cloud. */
+  remove: string[]
+}
+
+const TRANSFER_KEY = 'file:'
 
 const LIVE = (row: FileRow) => row.isDeleted === 0
 
@@ -140,6 +157,62 @@ export class FileRepository extends RecordRepository<FileMeta, FileRow> {
         }),
     )
     return total
+  }
+
+  async hasBytes(id: string): Promise<boolean> {
+    return (await this.run(() => this.db.fileBlobs.where('id').equals(id).count())) > 0
+  }
+
+  /** What is left to do so that every device can open every file. */
+  async transferPlan(): Promise<TransferPlan> {
+    return this.run(async () => {
+      const [rows, local, states] = await Promise.all([
+        this.db.files.toArray(),
+        // Keys only: reading the rows would pull every x-ray into memory.
+        this.db.fileBlobs.toCollection().primaryKeys(),
+        this.db.syncState.where('key').startsWith(TRANSFER_KEY).toArray(),
+      ])
+      const here = new Set(local)
+      const known = new Map(
+        states.map((row) => [row.key.slice(TRANSFER_KEY.length), row.value as TransferState]),
+      )
+
+      const plan: TransferPlan = { upload: [], download: [], remove: [] }
+      for (const row of rows) {
+        const state = known.get(row.id)
+        if (row.isDeleted === 1) {
+          if (state !== 'removed') plan.remove.push(row.id)
+        } else if (!here.has(row.id)) plan.download.push(this.fromRow(row))
+        else if (state !== 'stored') plan.upload.push(this.fromRow(row))
+      }
+      plan.download.sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+      return plan
+    })
+  }
+
+  async markTransfer(ids: readonly string[], state: TransferState): Promise<void> {
+    const updatedAt = nowIso()
+    await this.run(() =>
+      this.db.syncState.bulkPut(
+        ids.map((id) => ({ key: `${TRANSFER_KEY}${id}`, value: state, updatedAt })),
+      ),
+    )
+  }
+
+  /**
+   * Stores bytes that came from another device. Not a change to the record, so
+   * nothing is stamped or queued. Ignored if the file was deleted meanwhile.
+   */
+  async saveDownloaded(id: string, original: Blob, thumbnail: Blob | null): Promise<void> {
+    await assertStorageHeadroom(original.size + (thumbnail?.size ?? 0) + 64 * 1024)
+    await this.run(() =>
+      this.db.transaction('rw', [this.db.files, this.db.fileBlobs, this.db.syncState], async () => {
+        const row = await this.db.files.get(id)
+        if (!row || row.isDeleted === 1) return
+        await this.db.fileBlobs.put({ id, original, thumbnail })
+        await this.markTransfer([id], 'stored')
+      }),
+    )
   }
 
   /**

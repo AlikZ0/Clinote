@@ -50,9 +50,9 @@ then a manual pass over the main user flows (§89).
   unlinked. `workspaces.organization_id` therefore stays nullable.
 - **Deleting an organization or transferring it.** The schema cascades to its
   workspaces, so this needs a decision before it needs a button.
-- **Organization storage has no quota.** The screen reports the encrypted bytes
-  its workspaces hold. The plan's storage limit is spent by cloud backups, which
-  belong to an account.
+- **Organization storage has no quota of its own.** The screen reports the
+  encrypted bytes its workspaces hold. Files in a workspace and cloud backups are
+  limited by the plan of an account: the workspace owner's, or one's own.
 - **SSO, SCIM, custom domains and branding.** Columns and settings fields exist;
   nothing reads them.
 
@@ -74,6 +74,11 @@ Found and fixed on the way:
 - **Errors, calendar titles and conflicts were in English** in every language.
 - **Switching workspace reset the language**, and paying customers were told that
   nothing leaves the device.
+
+- **Exports and backups failed on a second device** as soon as one file's
+  contents were missing there. They now leave it out and say so.
+
+- **File contents sync** between devices and colleagues, encrypted (sync.md §6).
 
 Still open: mail from the API is in English only.
 
@@ -277,8 +282,6 @@ Phase 18/19 shipped with `pnpm verify` red, which is how all of this reached
 
 ### Deferred from Phase 9
 
-- **File bytes.** Metadata replicates; the bytes need the encrypted-object
-  upload built in Phase 10.
 - **Envelope compaction.** Superseded envelopes below every device's cursor can
   be pruned; nothing needs it until a real account has history.
 - **Settings sync.** `settings` is device-local until syncable preferences get
