@@ -4,7 +4,14 @@
  *
  * Agenda is the default on a phone; the grid views are for a desk.
  */
-import { CALENDAR_VIEWS, dayKey, monthGrid, timeInZone, type CalendarView } from '~/utils/calendar'
+import {
+  addDays,
+  CALENDAR_VIEWS,
+  dayKey,
+  monthGrid,
+  timeInZone,
+  type CalendarView,
+} from '~/utils/calendar'
 
 const calendar = useCalendar()
 const { canUse } = useFeatureAccess()
@@ -12,8 +19,9 @@ const { t, tag } = useI18n()
 
 onMounted(() => {
   if (typeof window !== 'undefined' && window.innerWidth >= 768) calendar.view.value = 'week'
-  if (canUse('calendar')) void calendar.load()
 })
+
+whenAllowed('calendar', calendar.load)
 
 const todayKey = computed(() => dayKey(new Date()))
 
@@ -24,7 +32,7 @@ const monthCells = computed(() =>
 const weekDays = computed(() => {
   if (calendar.view.value !== 'week') return []
   const start = calendar.range.value.start
-  return Array.from({ length: 7 }, (_, index) => new Date(start.getTime() + index * 86_400_000))
+  return Array.from({ length: 7 }, (_, index) => addDays(start, index))
 })
 
 function appointmentsOn(date: Date) {
@@ -53,7 +61,7 @@ const viewLabels = computed<Record<CalendarView, string>>(() => ({
 
 const weekdayNames = computed(() => {
   // Monday first, named by the active locale.
-  const formatter = new Intl.DateTimeFormat(tag.value, { weekday: 'short' })
+  const formatter = new Intl.DateTimeFormat(tag.value, { weekday: 'short', timeZone: 'UTC' })
   return Array.from({ length: 7 }, (_, index) =>
     formatter.format(new Date(Date.UTC(2024, 0, 1 + index))),
   )
@@ -92,11 +100,23 @@ const weekdayNames = computed(() => {
           </div>
 
           <div class="row nav">
-            <button type="button" class="button" aria-label="Previous" @click="calendar.go(-1)">
+            <button
+              type="button"
+              class="button"
+              :aria-label="t('calendar.previous')"
+              @click="calendar.go(-1)"
+            >
               ‹
             </button>
-            <button type="button" class="button" @click="calendar.today()">Today</button>
-            <button type="button" class="button" aria-label="Next" @click="calendar.go(1)">
+            <button type="button" class="button" @click="calendar.today()">
+              {{ t('calendar.today') }}
+            </button>
+            <button
+              type="button"
+              class="button"
+              :aria-label="t('calendar.next')"
+              @click="calendar.go(1)"
+            >
               ›
             </button>
           </div>
@@ -133,15 +153,13 @@ const weekdayNames = computed(() => {
           <div class="week">
             <section v-for="day in weekDays" :key="day.toISOString()" class="week__day">
               <h3 class="week__head" :class="{ 'week__head--today': dayKey(day) === todayKey }">
-                {{
-                  new Intl.DateTimeFormat('en-GB', { weekday: 'short', day: 'numeric' }).format(day)
-                }}
+                {{ new Intl.DateTimeFormat(tag, { weekday: 'short', day: 'numeric' }).format(day) }}
               </h3>
               <ul class="list">
                 <li v-for="appointment in appointmentsOn(day)" :key="appointment.id">
                   <NuxtLink :to="`/appointments/${appointment.id}`" class="chip">
                     <strong>{{ timeInZone(appointment.startAt, appointment.timezone) }}</strong>
-                    {{ calendar.clientNames.value[appointment.clientId] ?? 'Client' }}
+                    {{ calendar.clientNames.value[appointment.clientId] ?? t('common.unknown') }}
                   </NuxtLink>
                 </li>
               </ul>

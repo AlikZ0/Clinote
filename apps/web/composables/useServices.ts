@@ -7,6 +7,7 @@
  */
 import { AppError, toAppError } from '@clinote/shared'
 import { getLocalCore } from '~/database'
+import { translateError } from '~/i18n/errors'
 import {
   AppointmentService,
   ClientService,
@@ -43,8 +44,8 @@ export function useServices(): Promise<Services> {
   return servicesPromise
 }
 
-/** Turns any thrown value into a message that is safe and useful to show. */
+/** Turns any thrown value into a sentence for the reader, in their language. */
 export function describeError(error: unknown): string {
   const appError: AppError = error instanceof AppError ? error : toAppError(error)
-  return appError.message
+  return translateError(appError.code, appError.message, useI18n().locale.value)
 }

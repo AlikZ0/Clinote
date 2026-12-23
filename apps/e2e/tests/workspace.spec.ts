@@ -95,6 +95,11 @@ test('a colleague joins, is granted access, and reads the clinic’s records', a
   await colleaguePage.goto('/clients')
   await expect(colleaguePage.getByText('Sargsyan Mariam')).toBeVisible({ timeout: 30_000 })
 
+  // On Free themselves. The clinic's plan is what opens the clinic's calendar.
+  await colleaguePage.goto('/calendar')
+  await expect(colleaguePage.getByRole('link', { name: 'New appointment' })).toBeVisible()
+  await expect(colleaguePage.getByText('Available with Clinote Pro')).toBeHidden()
+
   await ownerContext.close()
   await colleagueContext.close()
 })

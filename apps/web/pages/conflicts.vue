@@ -8,6 +8,7 @@
 import type { ConflictChoice, ConflictView } from '~/services/conflictService'
 import { ConflictService } from '~/services/conflictService'
 import { getLocalCore } from '~/database'
+import type { MessageKey } from '~/composables/useI18n'
 import { formatDateTime } from '~/utils/format'
 
 const { t } = useI18n()
@@ -51,6 +52,22 @@ function label(field: string): string {
   }
 }
 
+const KINDS: Partial<Record<ConflictView['entityType'], MessageKey>> = {
+  client: 'conflicts.client',
+  work: 'conflicts.work',
+  appointment: 'conflicts.appointment',
+}
+
+function heading(conflict: ConflictView): string {
+  const kind = t(KINDS[conflict.entityType] ?? 'conflicts.record')
+  return conflict.title ? `${kind} · ${conflict.title}` : kind
+}
+
+function shown(field: string, value: string): string {
+  if (!value) return '—'
+  return field.endsWith('At') ? formatDateTime(value) : value
+}
+
 /** "Keep both" only makes sense for text; there is no both for a time. */
 function canKeepBoth(conflict: ConflictView): boolean {
   return conflict.differences.every((difference) => !difference.field.endsWith('At'))
@@ -69,7 +86,7 @@ onMounted(load)
 
     <article v-for="conflict in conflicts" :key="conflict.id" class="card stack stack--tight">
       <div class="row">
-        <h2>{{ conflict.title }}</h2>
+        <h2>{{ heading(conflict) }}</h2>
         <span class="badge">{{ formatDateTime(conflict.detectedAt) }}</span>
       </div>
 
@@ -80,11 +97,11 @@ onMounted(load)
         <div class="diff__sides">
           <div class="diff__side">
             <span class="diff__label">{{ t('conflicts.thisDevice') }}</span>
-            <p>{{ difference.mine || '—' }}</p>
+            <p>{{ shown(difference.field, difference.mine) }}</p>
           </div>
           <div class="diff__side">
             <span class="diff__label">{{ t('conflicts.otherDevice') }}</span>
-            <p>{{ difference.theirs || '—' }}</p>
+            <p>{{ shown(difference.field, difference.theirs) }}</p>
           </div>
         </div>
       </div>

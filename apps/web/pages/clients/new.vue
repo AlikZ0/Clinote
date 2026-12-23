@@ -1,12 +1,15 @@
 <script setup lang="ts">
+import { dayKey } from '~/utils/calendar'
+
 const router = useRouter()
 const { ensureRequestedAfterFirstWrite } = useStorageGuard()
 const { t } = useI18n()
+const { available: syncs } = useSync()
 
 const form = reactive({
   firstName: '',
   lastName: '',
-  arrivalDate: new Date().toISOString().slice(0, 10),
+  arrivalDate: dayKey(new Date()),
   phone: '',
   email: '',
   notes: '',
@@ -84,7 +87,7 @@ async function save(): Promise<void> {
       <NuxtLink to="/clients" class="button button--block">{{ t('common.cancel') }}</NuxtLink>
     </form>
 
-    <p class="hint">{{ t('clients.savedLocally') }}</p>
+    <p class="hint">{{ syncs ? t('clients.savedEncrypted') : t('clients.savedLocally') }}</p>
   </section>
 </template>
 

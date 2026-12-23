@@ -47,6 +47,9 @@ const CONTENT_SECURITY_POLICY = [
   // `blob:` is how a stored file becomes a thumbnail without ever leaving the
   // device; `data:` is used by inlined icons.
   "img-src 'self' data: blob:",
+  // A PDF is shown by the browser's own viewer, in a frame over a local blob.
+  // Without this it fell back to default-src and every PDF was blocked.
+  'frame-src blob:',
   "font-src 'self'",
   `connect-src 'self' ${connectOrigins()}`.trim(),
   "worker-src 'self'",
@@ -59,10 +62,20 @@ const CONTENT_SECURITY_POLICY = [
   // works, and the deployment guide sets it.
 ].join('; ')
 
+/**
+ * A bundle for showing the product (docs/demo.md): it offers invented records
+ * and accounts with a published password. Written to its own directory, so that
+ * it cannot be deployed in place of the real one by accident.
+ */
+const DEMO = process.env.NUXT_PUBLIC_DEMO === 'true'
+
 export default defineNuxtConfig({
   compatibilityDate: '2025-01-01',
 
   modules: ['@vite-pwa/nuxt'],
+
+  // Nuxt 4 looks in `app/` by default. This app keeps its folders at the root.
+  srcDir: '.',
 
   /**
    * Local-first means the app is a client-side application: no server is
@@ -88,6 +101,7 @@ export default defineNuxtConfig({
       // (docs/security.md §3, docs/deployment.md §1). In development the proxy
       // below makes that true locally too.
       apiBaseUrl: process.env.NUXT_PUBLIC_API_BASE_URL ?? '/api/v1',
+      demo: DEMO,
       appVersion: process.env.NUXT_PUBLIC_APP_VERSION ?? '0.1.0',
     },
   },
@@ -164,6 +178,7 @@ export default defineNuxtConfig({
   },
 
   nitro: {
+    ...(DEMO ? { output: { dir: '.output-demo' } } : {}),
     devProxy: {
       '/api': {
         target: process.env.NUXT_API_PROXY_TARGET ?? 'http://localhost:3001/api',
@@ -178,9 +193,8 @@ export default defineNuxtConfig({
     // Clinote owns the service worker body: rendering a push notification from
     // local data is the whole reason the payload can stay content-free
     // (docs/notifications.md §2).
-    strategies: 'injectManifest',
-    srcDir: 'service-worker',
-    filename: 'sw.ts',
+    strategies: 'buildSW',
+    filename: 'sw.js',
 
     manifest: {
       name: 'Clinote',
@@ -205,7 +219,8 @@ export default defineNuxtConfig({
       ],
     },
 
-    injectManifest: {
+    buildSW: {
+      swSrc: 'service-worker/sw.ts',
       // The app shell is precached so a cold start works with no network at
       // all. No API response is ever cached: a stale entitlement or stale
       // backup metadata would be worse than an honest offline state

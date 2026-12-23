@@ -20,6 +20,7 @@ export interface ConflictView {
   detectedAt: string
   /** Field-by-field differences, so a person can see what is actually at stake. */
   differences: { field: string; mine: string; theirs: string }[]
+  /** Whose record it is, or empty when the record is gone. The screen names the kind. */
   title: string
 }
 
@@ -108,12 +109,12 @@ export class ConflictService {
   private async describe(conflict: ConflictRow): Promise<string> {
     if (conflict.entityType === 'client') {
       const client = await this.core.clients.getById(conflict.entityId, { includeDeleted: true })
-      return client ? `${client.lastName} ${client.firstName}` : 'A client'
+      return client ? `${client.lastName} ${client.firstName}` : ''
     }
 
     if (conflict.entityType === 'work') {
       const work = await this.core.works.getById(conflict.entityId, { includeDeleted: true })
-      if (!work) return 'A work'
+      if (!work) return ''
       const client = await this.core.clients.getById(work.clientId, { includeDeleted: true })
       return client ? `${work.title} · ${client.lastName}` : work.title
     }
@@ -122,12 +123,12 @@ export class ConflictService {
       const appointment = await this.core.appointments.getById(conflict.entityId, {
         includeDeleted: true,
       })
-      if (!appointment) return 'An appointment'
+      if (!appointment) return ''
       const client = await this.core.clients.getById(appointment.clientId, { includeDeleted: true })
-      return client ? `Appointment · ${client.lastName}` : 'An appointment'
+      return client ? `${client.lastName} ${client.firstName}` : ''
     }
 
-    return 'A record'
+    return ''
   }
 
   private repositoryFor(entityType: EntityType) {

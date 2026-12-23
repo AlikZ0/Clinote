@@ -237,7 +237,7 @@ describe('restoring', () => {
     // Corrupt the stored object.
     const [key] = [...backend.objects.keys()]
     const corrupted = new Uint8Array(backend.objects.get(key as string) as Uint8Array)
-    corrupted[corrupted.length - 1] ^= 0xff
+    corrupted[corrupted.length - 1]! ^= 0xff
     backend.objects.set(key as string, corrupted)
 
     const target = await createTestCore()

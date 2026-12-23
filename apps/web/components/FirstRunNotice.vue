@@ -5,17 +5,19 @@
  * A user who expects an account to mean "my data follows me" will lose work.
  * Saying it once, plainly, before there is anything to lose is the whole point.
  */
-import { getLocalCore } from '~/database'
+import { withPersonalCore } from '~/database'
 
 const ACK_SETTING = 'onboarding.localOnlyAcknowledgedAt'
 
 const { t } = useI18n()
+const { canUse } = useFeatureAccess()
 const visible = ref(false)
 
 onMounted(async () => {
   try {
-    const core = await getLocalCore()
-    visible.value = !(await core.settings.get<string | null>(ACK_SETTING, null))
+    visible.value = !(await withPersonalCore((core) =>
+      core.settings.get<string | null>(ACK_SETTING, null),
+    ))
   } catch {
     // If the database cannot be opened the dashboard already says so.
   }
@@ -24,8 +26,7 @@ onMounted(async () => {
 async function acknowledge(): Promise<void> {
   visible.value = false
   try {
-    const core = await getLocalCore()
-    await core.settings.set(ACK_SETTING, new Date().toISOString())
+    await withPersonalCore((core) => core.settings.set(ACK_SETTING, new Date().toISOString()))
   } catch {
     // Dismissal is a convenience; failing to record it is not worth a message.
   }
@@ -33,7 +34,7 @@ async function acknowledge(): Promise<void> {
 </script>
 
 <template>
-  <div v-if="visible" class="card stack stack--tight notice">
+  <div v-if="visible && !canUse('cloudSync')" class="card stack stack--tight notice">
     <h2>{{ t('onboarding.title') }}</h2>
     <p class="hint">{{ t('onboarding.body') }}</p>
     <button type="button" class="button" @click="acknowledge">

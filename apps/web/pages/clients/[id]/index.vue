@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { Appointment, Client, FileMeta, Work } from '@clinote/types'
-import { timeInZone } from '~/utils/calendar'
+import { dayKey, timeInZone } from '~/utils/calendar'
 
 const route = useRoute()
 const router = useRouter()
@@ -21,7 +21,7 @@ const uploading = ref(false)
 
 const workForm = reactive({
   open: false,
-  date: new Date().toISOString().slice(0, 10),
+  date: dayKey(new Date()),
   title: '',
   description: '',
   saving: false,
@@ -104,6 +104,7 @@ async function removeClient(): Promise<void> {
 }
 
 onMounted(load)
+whenAllowed('appointments', load)
 </script>
 
 <template>

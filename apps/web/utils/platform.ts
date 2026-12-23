@@ -83,13 +83,15 @@ export function assessStorageRisk(context: StorageContext): StorageAdvice {
   }
 }
 
-/** Instructions for the platforms that have no install prompt API. */
-export function installInstructions(platform: Platform): string | null {
+/** Message key with instructions for the platforms that have no install prompt API. */
+export function installInstructions(
+  platform: Platform,
+): 'storage.installIos' | 'storage.installAndroid' | null {
   switch (platform) {
     case 'ios':
-      return 'Open the Share menu and choose "Add to Home Screen".'
+      return 'storage.installIos'
     case 'android':
-      return 'Open the browser menu and choose "Install app" or "Add to Home screen".'
+      return 'storage.installAndroid'
     default:
       return null
   }

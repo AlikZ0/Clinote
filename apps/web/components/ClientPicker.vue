@@ -53,7 +53,7 @@ function choose(client: Client): void {
         <span>
           <span class="list-item__title">{{ model.lastName }} {{ model.firstName }}</span>
           <br />
-          <span class="list-item__meta">Since {{ model.arrivalDate }}</span>
+          <span class="list-item__meta">{{ t('clients.since', { date: model.arrivalDate }) }}</span>
         </span>
         <button type="button" class="button" @click="model = null">{{ t('common.edit') }}</button>
       </div>

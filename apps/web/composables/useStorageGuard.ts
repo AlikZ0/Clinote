@@ -17,6 +17,7 @@ import {
 const PERSISTENCE_ASKED_SETTING = 'storage.persistenceAskedAt'
 
 export function useStorageGuard() {
+  const { t } = useI18n()
   const platform = useState<Platform>('storage.platform', () => 'unknown')
   const standalone = useState('storage.standalone', () => false)
   const persisted = useState('storage.persisted', () => false)
@@ -33,7 +34,10 @@ export function useStorageGuard() {
     }),
   )
 
-  const instructions = computed(() => installInstructions(platform.value))
+  const instructions = computed(() => {
+    const key = installInstructions(platform.value)
+    return key ? t(key) : null
+  })
 
   async function refresh(): Promise<void> {
     if (typeof navigator === 'undefined') return

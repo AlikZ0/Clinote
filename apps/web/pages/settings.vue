@@ -105,7 +105,7 @@ function priceLabel(amount: number): string {
                 </span>
                 <br />
                 <span class="list-item__meta">
-                  {{ device.platform }}
+                  {{ t(`settings.platform.${device.platform}` as never) }}
                   <template v-if="device.lastSeen">
                     · {{ t('settings.lastUsed', { date: formatDateTime(device.lastSeen) }) }}
                   </template>
@@ -174,7 +174,7 @@ function priceLabel(amount: number): string {
       <template v-if="subscription.subscription.value">
         <dl class="details">
           <dt>{{ t('settings.subscriptionStatus') }}</dt>
-          <dd>{{ subscription.subscription.value.status }}</dd>
+          <dd>{{ t(`settings.status.${subscription.subscription.value.status}` as never) }}</dd>
         </dl>
         <p v-if="subscription.subscription.value.currentPeriodEnd" class="hint">
           {{

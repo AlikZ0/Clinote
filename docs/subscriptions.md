@@ -180,8 +180,20 @@ the caller.
 - When the owner's subscription lapses, the workspace stream stops for every
   member. Their local databases keep working, exactly as for a personal
   account (invariant I2).
+- `GET /workspaces` returns the owner's features with each workspace. While it is
+  open, `canUse` counts them for the calendar and appointments only; a member's
+  backups and personal stream stay on their own plan.
 - Device registration takes the best limit among the caller's own plan and the
   workspaces they belong to.
+
+### With no network
+
+The app keeps the server's last answer on the device for 30 days, never past the
+paid period, and uses it when the server cannot be reached. Otherwise a paid
+calendar, whose records are on the device anyway, locked whenever a clinic opened
+the app offline. A server that answers and refuses the session gets no such
+benefit, and signing out forgets it. This opens screens, not capabilities: every
+paid route still checks for itself.
 
 ## 10. Tests
 

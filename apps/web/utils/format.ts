@@ -20,5 +20,9 @@ export function daysSince(iso: string, now: Date = new Date()): number {
 
 export function formatDateTime(iso: string): string {
   const date = new Date(iso)
-  return `${date.toISOString().slice(0, 10)} ${date.toTimeString().slice(0, 5)}`
+  const pad = (value: number) => String(value).padStart(2, '0')
+  // Day and time from the same clock. `toISOString` would give the UTC day next
+  // to the local time, which is yesterday until 04:00 in Yerevan.
+  const day = [date.getFullYear(), pad(date.getMonth() + 1), pad(date.getDate())].join('-')
+  return `${day} ${pad(date.getHours())}:${pad(date.getMinutes())}`
 }

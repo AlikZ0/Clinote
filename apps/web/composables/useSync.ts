@@ -57,6 +57,12 @@ export function useSync() {
     return workspace.activeId.value ? workspace.cipher() : encryption.cipher()
   }
 
+  /**
+   * Whether records here leave this device at all, now or once it is online and
+   * unlocked. Decides what the screens may say about where data lives.
+   */
+  const available = computed(() => workspace.activeId.value !== null || canUse('cloudSync'))
+
   /** True when this device is able to sync at all right now. */
   function ready(): boolean {
     if (typeof navigator === 'undefined' || !navigator.onLine) return false
@@ -137,6 +143,7 @@ export function useSync() {
     lastSyncAt,
     errorMessage,
     running,
+    available,
     ready,
     syncNow,
     refreshStatus,

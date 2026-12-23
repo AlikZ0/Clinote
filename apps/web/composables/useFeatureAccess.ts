@@ -13,7 +13,7 @@ import {
   findPlan,
 } from '@clinote/config'
 import type { Entitlement, FeatureFlag, LimitKey } from '@clinote/types'
-import { getLocalCore } from '~/database'
+import { getLocalCore, withPersonalCore } from '~/database'
 
 /**
  * Development affordance: lets a plan be simulated on this device so paid
@@ -26,11 +26,32 @@ import { getLocalCore } from '~/database'
  */
 const PREVIEW_PLAN_SETTING = 'dev.previewPlan'
 
+/** The last answer the server gave, for when it cannot be asked. */
+const REMEMBERED_SETTING = 'entitlement.remembered'
+
+/** Long enough for a holiday without network, short enough to mean something. */
+const REMEMBER_MS = 30 * 86_400_000
+
+interface RememberedEntitlement {
+  entitlement: Entitlement
+  at: number
+}
+
+/**
+ * Features about the records themselves. Inside a workspace the owner's plan
+ * pays for these (docs/subscriptions.md §8). The rest, such as backups, stay
+ * with the member's own account.
+ */
+const WORKSPACE_PAID: ReadonlySet<FeatureFlag> = new Set(['calendar', 'appointments'])
+
 export function useFeatureAccess() {
   const entitlement = useState<Entitlement>('entitlement', () => ANONYMOUS_ENTITLEMENT)
   const previewPlanId = useState<string | null>('entitlement.preview', () => null)
   /** Set once a real entitlement arrives from the API; the preview then stops applying. */
   const fromServer = useState('entitlement.fromServer', () => false)
+
+  /** What the open workspace is entitled to; empty for the personal dataset. */
+  const workspaceFeatures = useState<Entitlement['features']>('entitlement.workspace', () => ({}))
 
   const service = computed(() => new FeatureAccessService(entitlement.value))
 
@@ -75,6 +96,40 @@ export function useFeatureAccess() {
     fromServer.value = true
     previewPlanId.value = null
     entitlement.value = next
+    void remember({ entitlement: next, at: Date.now() })
+  }
+
+  async function remember(value: RememberedEntitlement | null): Promise<void> {
+    try {
+      // A plain copy: IndexedDB cannot store a reactive proxy.
+      const plain = JSON.parse(JSON.stringify(value)) as RememberedEntitlement
+      await withPersonalCore((core) => core.settings.set(REMEMBERED_SETTING, plain))
+    } catch {
+      // Only costs the paid screens the next time there is no network.
+    }
+  }
+
+  /** The server answered, and the session is over: no longer offline grace. */
+  const forgetEntitlement = (): Promise<void> => remember(null)
+
+  /**
+   * Opens the paid screens with no server to ask. They read what is already on
+   * this device, so refusing them offline would lock people out of their own
+   * calendar. Grants no capability: every paid route checks for itself.
+   */
+  async function recallEntitlement(): Promise<void> {
+    if (fromServer.value) return
+    try {
+      const stored = await withPersonalCore((core) =>
+        core.settings.get<RememberedEntitlement | null>(REMEMBERED_SETTING, null),
+      )
+      if (!stored || Date.now() - stored.at > REMEMBER_MS) return
+      const { expiresAt } = stored.entitlement
+      if (expiresAt && Date.parse(expiresAt) < Date.now()) return
+      entitlement.value = stored.entitlement
+    } catch {
+      // Free is the right answer.
+    }
   }
 
   return {
@@ -82,7 +137,12 @@ export function useFeatureAccess() {
     previewPlanId,
     isPreview: computed(() => previewPlanId.value !== null && !fromServer.value),
     planId: computed(() => entitlement.value.planId),
-    canUse: (feature: FeatureFlag) => service.value.canUse(feature),
+    canUse: (feature: FeatureFlag) =>
+      service.value.canUse(feature) ||
+      (WORKSPACE_PAID.has(feature) && workspaceFeatures.value[feature] === true),
+    workspaceFeatures,
+    recallEntitlement,
+    forgetEntitlement,
     limit: (key: LimitKey) => service.value.limit(key),
     loadPreviewPlan,
     setPreviewPlan,

@@ -15,7 +15,7 @@
     "@clinote/crypto": "workspace:*",
     "@clinote/shared": "workspace:*",
     "@clinote/types": "workspace:*",
-    "fflate": "^0.8.3",
-    "zod": "^4.4.3"
+    "fflate": "^0.8.4",
+    "zod": "^4.6.7"
   }
 }

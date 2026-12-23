@@ -1,15 +1,13 @@
 <script setup lang="ts">
 const { status } = useConnectivity()
 const { loadPreviewPlan, isPreview, planId } = useFeatureAccess()
-const { restore, isAuthenticated } = useAuth()
+const { restore, isAuthenticated, unverified } = useAuth()
 const { restoreLocale, t } = useI18n()
 const encryption = useEncryption()
 const sync = useSync()
 const workspace = useWorkspace()
 
-onMounted(async () => {
-  await restoreLocale()
-  await loadPreviewPlan()
+async function startSession(): Promise<void> {
   // A real entitlement replaces the local preview if a session is restored.
   await restore()
   // Establish the encryption state once, here: every screen that shows a cloud
@@ -18,11 +16,20 @@ onMounted(async () => {
   // Which dataset is open was settled by the workspace plugin, before any page
   // mounted. What is left is the key for it, which sync needs before it can
   // push anything into a shared stream.
-  if (isAuthenticated.value) {
-    await workspace.refresh()
-    await workspace.loadKey()
-  }
+  await workspace.refresh()
+  if (isAuthenticated.value) await workspace.loadKey()
+}
+
+onMounted(async () => {
+  await restoreLocale()
+  await loadPreviewPlan()
+  await startSession()
   sync.start()
+})
+
+// Opened without network: the session is still good, it could not be checked.
+watch(status, (value) => {
+  if (value === 'online' && unverified.value) void startSession()
 })
 </script>
 

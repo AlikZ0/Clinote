@@ -6,12 +6,15 @@
  * interrupt an import, an export or a backup upload.
  */
 const { needRefresh, applyUpdate } = useServiceWorker()
+const { t } = useI18n()
 </script>
 
 <template>
   <div v-if="needRefresh" class="update" role="status">
-    <span>A new version of Clinote is ready.</span>
-    <button type="button" class="button button--primary" @click="applyUpdate">Reload</button>
+    <span>{{ t('common.updateReady') }}</span>
+    <button type="button" class="button button--primary" @click="applyUpdate">
+      {{ t('common.reload') }}
+    </button>
   </div>
 </template>
 

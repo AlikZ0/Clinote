@@ -4,7 +4,7 @@
  */
 import type { Client } from '@clinote/types'
 import { DURATION_PRESETS, REMINDER_OFFSETS } from '~/services'
-import { deviceTimezone, timeInZone } from '~/utils/calendar'
+import { dayKey, deviceTimezone, timeInZone } from '~/utils/calendar'
 
 const route = useRoute()
 const router = useRouter()
@@ -19,7 +19,7 @@ const reminderLabels: Record<number, string> = {
 
 const client = ref<Client | null>(null)
 const form = reactive({
-  date: new Date().toISOString().slice(0, 10),
+  date: dayKey(new Date()),
   time: '09:00',
   durationMinutes: 30,
   title: '',
@@ -60,7 +60,7 @@ watch(
       const names = await services.clients.namesByIds(found.map((item) => item.clientId))
       clashes.value = found.map(
         (item) =>
-          `${timeInZone(item.startAt, item.timezone)} ${names[item.clientId] ?? 'another client'}`,
+          `${timeInZone(item.startAt, item.timezone)} ${names[item.clientId] ?? t('common.unknown')}`,
       )
     } catch {
       clashes.value = []

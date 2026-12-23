@@ -59,8 +59,8 @@ describe('assessStorageRisk', () => {
 
 describe('installInstructions', () => {
   it('explains the manual install where no prompt API exists', () => {
-    expect(installInstructions('ios')).toMatch(/Add to Home Screen/)
-    expect(installInstructions('android')).toMatch(/Install app/)
+    expect(installInstructions('ios')).toBe('storage.installIos')
+    expect(installInstructions('android')).toBe('storage.installAndroid')
     expect(installInstructions('desktop')).toBeNull()
   })
 })

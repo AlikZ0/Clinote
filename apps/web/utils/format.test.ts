@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { daysSince, formatBytes } from './format'
+import { daysSince, formatBytes, formatDateTime } from './format'
 
 describe('formatBytes', () => {
   it('scales to a readable unit', () => {
@@ -21,5 +21,13 @@ describe('daysSince', () => {
 
   it('never reports a negative age for a clock that ran ahead', () => {
     expect(daysSince('2026-09-01T00:00:00.000Z', now)).toBe(0)
+  })
+})
+
+describe('formatDateTime', () => {
+  it('takes the day and the time from the same clock', () => {
+    // Local constructor, so this holds in whatever zone the test runs.
+    expect(formatDateTime(new Date(2026, 7, 25, 0, 30).toISOString())).toBe('2026-08-25 00:30')
+    expect(formatDateTime(new Date(2026, 7, 25, 23, 30).toISOString())).toBe('2026-08-25 23:30')
   })
 })

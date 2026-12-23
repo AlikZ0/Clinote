@@ -119,7 +119,7 @@ POST /webhooks/billing/:provider       provider webhook, signature-verified
 ## 10. Workspaces — `/workspaces` (Business)
 
 ```
-GET    /workspaces                        → [{ id, name, role, memberCount }]
+GET    /workspaces                        → [{ id, name, role, memberCount, features }]
 POST   /workspaces                        { id, name, sealedKey, organizationId? }
 PATCH  /workspaces/:id                    { name }
 GET    /workspaces/:id/members            → [{ userId, email, role, joinedAt, hasKey }]

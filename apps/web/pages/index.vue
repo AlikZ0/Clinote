@@ -3,10 +3,11 @@ import type { Appointment } from '@clinote/types'
 import { addDays, dayRange } from '~/utils/calendar'
 import { formatDateTime } from '~/utils/format'
 
-const { canUse } = useFeatureAccess()
 const { ready, errorMessage, counts } = useLocalDatabase()
 const { lastExportAt, ageDays, stale, refresh: refreshLastExport } = useLastExport()
 const { t } = useI18n()
+const { available: syncs } = useSync()
+const config = useRuntimeConfig()
 
 const today = ref<Appointment[]>([])
 const tomorrow = ref<Appointment[]>([])
@@ -14,10 +15,11 @@ const upcoming = ref<Appointment[]>([])
 const needsOutcome = ref<Appointment[]>([])
 const appointmentNames = ref<Record<string, string>>({})
 
-onMounted(async () => {
-  await refreshLastExport()
-  if (!canUse('appointments')) return
+onMounted(refreshLastExport)
 
+// Not only on mount: a page mounts before the session is restored, when nobody
+// is entitled to anything yet.
+whenAllowed('appointments', async () => {
   try {
     const services = await useServices()
     const now = new Date()
@@ -50,6 +52,8 @@ const stats = computed(() => [
 
     <p v-if="errorMessage" class="alert" role="alert">{{ errorMessage }}</p>
 
+    <DemoCard v-if="config.public.demo" />
+
     <FirstRunNotice />
 
     <div class="card stack stack--tight">
@@ -72,7 +76,9 @@ const stats = computed(() => [
           {{ t('dashboard.lastExportAge', { days: ageDays }) }}
         </template>
       </p>
-      <p v-else-if="stale" class="hint warn">{{ t('dashboard.neverExported') }}</p>
+      <p v-else-if="stale" class="hint warn">
+        {{ syncs ? t('dashboard.notExportedYet') : t('dashboard.neverExported') }}
+      </p>
 
       <div class="actions">
         <NuxtLink to="/clients" class="button button--block">

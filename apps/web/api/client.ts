@@ -32,6 +32,7 @@ export interface RequestOptions {
 
 export class ApiClient {
   private accessToken: string | null = null
+  private unreachable = false
   private refreshing: Promise<boolean> | null = null
 
   constructor(private readonly options: ApiClientOptions) {}
@@ -61,6 +62,14 @@ export class ApiClient {
   }
 
   /**
+   * Whether the last refresh failed without the server refusing it. "Could not
+   * ask" is not "signed out", and only the second may take anything away.
+   */
+  refreshUnanswered(): boolean {
+    return this.unreachable
+  }
+
+  /**
    * Exchanges the refresh cookie for a new access token. Single-flight: a page
    * that fires five requests at once must not start five rotations, which
    * would look exactly like token theft to the server.
@@ -79,9 +88,11 @@ export class ApiClient {
         skipRefresh: true,
       })
       this.accessToken = result.tokens.accessToken
+      this.unreachable = false
       return true
-    } catch {
+    } catch (error) {
       this.accessToken = null
+      this.unreachable = !(error instanceof AppError && error.code === 'unauthenticated')
       return false
     }
   }
